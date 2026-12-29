@@ -115,3 +115,20 @@ src/dataset_creation/__init__.py,Dataset creation,Package marker
 src/dataset_creation/test_models.py,Dataset creation,test_models.py -- smoke test for model API keys and reasoning correctness.
 src/utils/api_clients.py,Dataset creation,"Thin wrappers around LLM providers (Groq, Google Gemini, Motapi, HuggingFace, Cerebras, OpenRouter),"
 src/conftest.py,Offline tests,Keeps pytest from collecting the live API smoke script
+src/analysis/joint_deletion.py,Paper (ACL 2027),Do spans that are safe to delete one at a time stay safe when deleted together?
+src/analysis/matched_control.py,Paper (ACL 2027),Is deleting every individually safe span any safer than deleting random text?
+src/preparation/new_questions.py,Paper (ACL 2027),Pick unused questions for the paper: a development set and a sealed final test.
+src/v3/seeds.py,Paper (ACL 2027),Retrain matched teacher-only / teacher+criticality students over several seeds.
+src/v4/__init__.py,Paper (ACL 2027),Dynamic budget: how much can this question lose before its answer breaks?
+src/v4/analyse.py,Paper (ACL 2027),"Does rescoring, or a per-question budget, beat v3 at the same average cost?"
+src/v4/budget.py,Paper (ACL 2027),The frozen v4 budget chooser: how much of THIS question should v3 keep?
+src/v4/collect.py,Paper (ACL 2027),Where along v3's deletion order does each question break?
+src/v4/compress.py,Paper (ACL 2027),"v4: delete in small steps, rescoring what is left, until span-head risk runs out."
+src/v4/llmlingua_test.py,Paper (ACL 2027),"LLMLingua-2 on the final questions, with the same budget controller as before."
+src/v4/risk.py,Paper (ACL 2027),"Predict whether a *set* of deletions breaks the answer, from joint-deletion outcomes."
+src/tests/test_v4_analyse.py,Paper (ACL 2027),Budget rules must respect the mean budget and spend it where it helps.
+src/tests/test_v4_collect.py,Paper (ACL 2027),Rate limits are waited out; real failures still stop the run.
+src/tests/test_v4_compress.py,Paper (ACL 2027),Offline checks of the v4 stopping rule with a fake two-headed scorer.
+src/tests/test_v4_risk.py,Paper (ACL 2027),Offline checks for joint-risk features; no weights or API calls.
+src/tests/test_joint_deletion.py,Paper (ACL 2027),Offline joint-deletion checks with a fake reader; no API calls or weights.
+src/tests/test_matched_control.py,Paper (ACL 2027),Offline check that random deletions match the safe deletion they stand in for.
