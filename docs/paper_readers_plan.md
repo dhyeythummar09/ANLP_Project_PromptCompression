@@ -64,7 +64,7 @@ sets speak against it. Word overlap is not used as proof of a backup.
 This comes before part 3 in priority.
 
 ## What was completed when the 800 INR ran out (30 December 2026)
-- Part 1: complete on both readers, except Gemma's random-text control (231 of 444 sets, 79 of 148 questions).
+- Part 1: complete on both readers, except Gemma's random-text control (231 of 444 sets, 79 of 148 questions). Finished later, see `docs/paper_last_runs_plan.md`.
 - Part 2: DeepSeek 100 questions. Gemma 58, from four of the five shards; all four stopped at their cost limits.
 - Part 4: 6 of DeepSeek's 24 broken sets.
 - Part 3: not run.

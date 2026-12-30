@@ -13,3 +13,8 @@ OPTIONS = "Who?\nOptions:\n(A) Ann finished first\n(B) Mel finished second"
     ("(B) Mel finished", "(B)", OPTIONS, True), ("(A) Mel finished", "(B)", OPTIONS, False), ("left", "No", "", False)])
 def test_kind_grade(answer, gold, question, right):
     assert kind_grade("Final Answer: " + answer, gold, question) is right
+
+
+def test_a_hedge_is_not_an_answer():
+    for text, gold in (("(A) or (B)", "(A)"), ("(A), possibly (B)", "(A)"), ("10 or 12", "10"), ("Yes or no", "Yes")):
+        assert not kind_grade("Final Answer: " + text, gold, "Q (A) one (B) two")

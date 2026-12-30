@@ -31,6 +31,8 @@ def kind_grade(output, gold, question):
     if strict.status == "ok":
         return strict.correct
     answer = (extract_final_answer(output) or "").strip()
+    if len(set(re.findall(r"\(([A-Z])\)", answer))) > 1 or re.search(r"\bor\b", answer, re.I):
+        return False  # a hedge is not an answer
     for lead in LEADS:
         want, got = re.fullmatch(lead, gold.strip(), re.I), re.match(lead, answer, re.I)
         if want and got:

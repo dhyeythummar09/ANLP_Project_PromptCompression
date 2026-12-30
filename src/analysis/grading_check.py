@@ -1,0 +1,97 @@
+"""Do the compressor comparisons depend on how strictly answers are graded?
+
+Added on 30 December 2026, after seeing that DeepSeek writes "(C) blue book rightmost" where the
+option says "is the rightmost", which the strict grader rejects. The strict grade stays the main one.
+  strict   the project's grader
+  letter   also accepts an answer that starts with the right letter, yes/no or number
+  words    also accepts an answer without a letter whose words all occur in one option only
+           (compression can delete the "(A)" labels). The most generous rule: it was written after the results.
+
+    python -m src.analysis.grading_check
+"""
+import json
+import re
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from src.analysis.answer_check import answers, kind_grade
+from src.utils.answer_matching import _options, extract_final_answer, grade_answer
+from src.utils.artifacts import atomic_json
+from src.v4.final_test import CURVES, SEEDS, compare
+
+RULES = ("strict", "letter", "words")
+SMALL = {"the", "is", "are", "a", "an", "and", "to", "of", "in", "from"}
+
+
+def content(text):
+    return set(re.findall(r"[a-z0-9]+", text.lower().replace("motorcyle", "motorcycle"))) - SMALL
+
+
+def words_grade(output, gold, question):
+    if kind_grade(output, gold, question):
+        return True
+    if grade_answer(output, gold, question).status == "ok" or not re.fullmatch(r"\([A-Z]\)", gold):
+        return False
+    answer = extract_final_answer(output) or ""
+    letters = re.findall(r"\(([A-Z])\)", answer)
+    if letters:
+        return letters == [gold[1]]
+    said = content(answer)
+    return bool(said) and [k for k, text in _options(question).items() if said <= content(text)] == [gold[1]]
+
+
+def graded(run, config):
+    """Every saved answer of a run, regraded under the three rules."""
+    find, keys = answers(run, config), ["uid", "method", "target_ratio"]
+    prompts = pd.read_csv(run / "compressed.csv", keep_default_na=False, dtype={"ground_truth_answer": str})
+    saved = pd.concat([pd.read_csv(p) for p in sorted(run.glob("shard*/responses.csv"))]).drop_duplicates(keys)
+    table = saved.merge(prompts[[*keys, "original_prompt", "compressed_prompt", "ground_truth_answer"]], on=keys, validate="1:1")
+    if len(table) != len(prompts):
+        raise ValueError(f"{run}: {len(table)} of {len(prompts)} answers")
+    got = [find(p) for p in table.compressed_prompt]
+    table["strict"] = table.correct.astype(bool)
+    for rule, grade in (("letter", kind_grade), ("words", words_grade)):
+        table[rule] = [bool(g["status"] == "ok" and grade(g["text"], y, q))
+                       for g, y, q in zip(got, table.ground_truth_answer, table.original_prompt)]
+    return table
+
+
+def label_gain(right, ratio, families):
+    gaps = [(right[f"teacher_cf_s{s}", ratio] - right[f"teacher_only_s{s}", ratio]).fillna(0.0) for s in SEEDS]
+    return compare(np.mean(gaps, axis=0), families)
+
+
+def main():
+    test = graded(Path("outputs/paper_test"), "src/v3/configs/student.json")
+    more = graded(Path("outputs/readers/deepseek/labels75"), "src/v3/configs/reader_deepseek.json")
+    family = test.drop_duplicates("uid").set_index("uid").base_group_id
+    keys = ["method", "target_ratio"]
+    kept = test.pivot(index="uid", columns=keys, values="actual_ratio")
+    result = {}
+    for rule in RULES:
+        right = test.pivot(index="uid", columns=keys, values=rule).astype(float)
+        groups = family.loc[right.index].to_numpy()
+
+        def at_cost(method, mean):
+            ratios = list(CURVES[method])
+            cost = kept[method][ratios].mean().to_numpy()
+            return right[method][ratios].to_numpy() @ np.array([np.interp(mean, cost, unit) for unit in np.eye(len(ratios))])
+        block = {"accuracy": {f"{m}@{r}": round(float(v), 4) for (m, r), v in right.mean().items()}}
+        for ratio in (0.5, 0.6):
+            mean = kept["v4", ratio].mean()
+            for base in ("fixed", "llmlingua2"):
+                block[f"v4_minus_{base}@{ratio}"] = compare(right["v4", ratio].to_numpy() - at_cost(base, mean), groups)
+        for ratio in (0.5, 0.6, 0.75):
+            block[f"fixed_minus_llmlingua2@{ratio}"] = compare((right["fixed", ratio] - right["llmlingua2", ratio]).to_numpy(), groups)
+        block["labels_minus_teacher_only@0.5"] = label_gain(right, 0.5, groups)
+        other = more.pivot(index="uid", columns=keys, values=rule).astype(float).reindex(right.index)
+        block["labels_minus_teacher_only@0.75_deepseek"] = label_gain(other, 0.75, groups)
+        result[rule] = block
+    atomic_json(Path("results/paper/grading_check.json"), result)
+    print(json.dumps(result, indent=1))
+
+
+if __name__ == "__main__":
+    main()

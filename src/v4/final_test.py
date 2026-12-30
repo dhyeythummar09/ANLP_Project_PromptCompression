@@ -122,10 +122,11 @@ def main():
     ap.add_argument("--folder", type=Path, default=Path("outputs/paper_test"))
     ap.add_argument("--runs", type=Path, default=Path("outputs/v3_seeds"))
     ap.add_argument("--problems")
+    ap.add_argument("--ratio", type=float, default=0.5, help="budget for the seeds stage")
     ap.add_argument("--record", type=Path, default=Path("results/paper/final_test.json"))
     args = ap.parse_args()
     if args.stage == "seeds":
-        compress_seeds(args.problems, args.runs, args.folder / "seeds.csv")
+        compress_seeds(args.problems, args.runs, args.folder / "seeds.csv", args.ratio)
     elif args.stage == "build":
         build(args.folder)
     else:

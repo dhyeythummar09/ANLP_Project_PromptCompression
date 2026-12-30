@@ -144,3 +144,11 @@ src/tests/test_long_prompts.py,Paper (ACL 2027),Offline checks for the long-prom
 src/tests/test_answer_check.py,Paper (ACL 2027),"The kinder grade must forgive wording, never a different answer."
 src/tests/test_put_back.py,Paper (ACL 2027),Offline checks for the put-one-back test.
 src/tests/test_artifact_writes.py,Paper (ACL 2027),A file briefly held by another program must not kill a long run.
+src/analysis/group_check.py,Paper (ACL 2027),Does checking deletions as a group fix joint deletion? Part 2 of docs/paper_last_runs_plan.md.
+src/analysis/label_errors.py,Paper (ACL 2027),Effect of API error messages that were saved as label answers.
+src/v4/label_gain.py,Paper (ACL 2027),Labels versus teacher-only at .75. Part 1 of docs/paper_last_runs_plan.md.
+src/tests/test_group_check.py,Paper (ACL 2027),Offline checks for the group check.
+src/tests/test_label_errors.py,Paper (ACL 2027),API errors are recognised; real wrong answers stay.
+src/tests/test_label_gain.py,Paper (ACL 2027),Offline checks for the labels-versus-teacher comparison.
+src/analysis/grading_check.py,Paper (ACL 2027),Do the compressor comparisons depend on how strictly answers are graded?
+src/tests/test_grading_check.py,Paper (ACL 2027),The generous rule never accepts a different or unclear answer.
