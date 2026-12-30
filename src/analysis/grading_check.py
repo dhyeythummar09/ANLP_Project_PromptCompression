@@ -69,6 +69,10 @@ def main():
     family = test.drop_duplicates("uid").set_index("uid").base_group_id
     keys = ["method", "target_ratio"]
     kept = test.pivot(index="uid", columns=keys, values="actual_ratio")
+    # LLMLingua-2 with our budget chooser: its .40 answers and the picks come from src.v4.type_only and after_test.
+    extra = graded(Path("outputs/paper_lingua_budget"), "src/v3/configs/student.json")
+    curve = pd.concat([extra[extra.uid.isin(set(test.uid))], test[test.method == "llmlingua2"]])
+    picks = pd.read_csv("outputs/paper_lingua_budget/picks.csv")
     result = {}
     for rule in RULES:
         right = test.pivot(index="uid", columns=keys, values=rule).astype(float)
@@ -88,6 +92,15 @@ def main():
         block["labels_minus_teacher_only@0.5"] = label_gain(right, 0.5, groups)
         other = more.pivot(index="uid", columns=keys, values=rule).astype(float).reindex(right.index)
         block["labels_minus_teacher_only@0.75_deepseek"] = label_gain(other, 0.75, groups)
+        wide = curve.pivot(index="uid", columns="target_ratio", values=rule).astype(float).loc[right.index]
+        share = curve.pivot(index="uid", columns="target_ratio", values="actual_ratio").loc[right.index]
+        for target, part in picks[picks.method == "llmlingua2"].groupby("target_ratio"):
+            place = wide.columns.get_indexer(part.set_index("uid").chosen_ratio.loc[right.index])
+            row = np.arange(len(right))
+            got, mean = wide.to_numpy()[row, place], share.to_numpy()[row, place].mean()
+            weights = np.array([np.interp(mean, share.mean().to_numpy(), unit) for unit in np.eye(share.shape[1])])
+            block["accuracy"][f"llmlingua2_budget@{target}"] = round(float(got.mean()), 4)
+            block[f"llmlingua2_budget_minus_fixed@{target}"] = compare(got - wide.to_numpy() @ weights, groups)
         result[rule] = block
     atomic_json(Path("results/paper/grading_check.json"), result)
     print(json.dumps(result, indent=1))

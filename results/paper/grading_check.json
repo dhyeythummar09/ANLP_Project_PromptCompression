@@ -16,7 +16,9 @@
       "teacher_only_s43@0.5": 0.4517,
       "teacher_cf_s43@0.5": 0.4483,
       "teacher_only_s44@0.5": 0.4283,
-      "teacher_cf_s44@0.5": 0.455
+      "teacher_cf_s44@0.5": 0.455,
+      "llmlingua2_budget@0.5": 0.66,
+      "llmlingua2_budget@0.6": 0.825
     },
     "v4_minus_fixed@0.5": {
       "difference": 0.08967748157764044,
@@ -80,6 +82,20 @@
         -0.007791666666666663,
         0.006666666666666665
       ]
+    },
+    "llmlingua2_budget_minus_fixed@0.5": {
+      "difference": 0.020249410016237014,
+      "ci95": [
+        -0.01025380564782256,
+        0.05255859309514705
+      ]
+    },
+    "llmlingua2_budget_minus_fixed@0.6": {
+      "difference": 0.03257326951355365,
+      "ci95": [
+        0.007559121735159257,
+        0.05734322587035442
+      ]
     }
   },
   "letter": {
@@ -99,7 +115,9 @@
       "teacher_only_s43@0.5": 0.4517,
       "teacher_cf_s43@0.5": 0.4483,
       "teacher_only_s44@0.5": 0.43,
-      "teacher_cf_s44@0.5": 0.455
+      "teacher_cf_s44@0.5": 0.455,
+      "llmlingua2_budget@0.5": 0.66,
+      "llmlingua2_budget@0.6": 0.825
     },
     "v4_minus_fixed@0.5": {
       "difference": 0.09928139188904454,
@@ -163,6 +181,20 @@
         -0.009444444444444443,
         0.005555555555555555
       ]
+    },
+    "llmlingua2_budget_minus_fixed@0.5": {
+      "difference": 0.018121101874356713,
+      "ci95": [
+        -0.01238211378970286,
+        0.0503902811367499
+      ]
+    },
+    "llmlingua2_budget_minus_fixed@0.6": {
+      "difference": 0.03257326951355365,
+      "ci95": [
+        0.007559121735159257,
+        0.05734322587035442
+      ]
     }
   },
   "words": {
@@ -182,7 +214,9 @@
       "teacher_only_s43@0.5": 0.5317,
       "teacher_cf_s43@0.5": 0.5267,
       "teacher_only_s44@0.5": 0.5067,
-      "teacher_cf_s44@0.5": 0.535
+      "teacher_cf_s44@0.5": 0.535,
+      "llmlingua2_budget@0.5": 0.7,
+      "llmlingua2_budget@0.6": 0.8417
     },
     "v4_minus_fixed@0.5": {
       "difference": 0.08612141102632422,
@@ -245,6 +279,20 @@
       "ci95": [
         -0.007777777777777777,
         0.005555555555555556
+      ]
+    },
+    "llmlingua2_budget_minus_fixed@0.5": {
+      "difference": 0.030312224909399922,
+      "ci95": [
+        0.001555302511686063,
+        0.06027417249856679
+      ]
+    },
+    "llmlingua2_budget_minus_fixed@0.6": {
+      "difference": 0.046619278242193495,
+      "ci95": [
+        0.02374315664971864,
+        0.06948125205627396
       ]
     }
   }

@@ -10,6 +10,8 @@ import re
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
+import pandas as pd
+
 R = Path("results/paper")
 
 
@@ -81,6 +83,21 @@ def expected():
     for key, label in (("fixed@0.4", ".40"), ("fixed@0.5", ".50"), ("fixed@0.6", ".60"), ("fixed@0.75", ".75"), ("v4@0.5", ".50"),
                        ("v4@0.6", ".60"), ("llmlingua2@0.5", ".50"), ("llmlingua2@0.6", ".60"), ("llmlingua2@0.75", ".75")):
         yield f"{label} & {pct(kept[key])} & {pct(grades['strict']['accuracy'][key])} & {pct(grades['words']['accuracy'][key])}"
+    lingua = load("after_test_lingua_budget")
+    for target, label in (("0.5", ".50"), ("0.6", ".60")):
+        key = f"llmlingua2_budget@{target}"
+        yield f"{label} & {pct(lingua[target]['kept'])} & {pct(grades['strict']['accuracy'][key])} & {pct(grades['words']['accuracy'][key])}"
+    gain = [lingua[t]["minus_fixed_at_same_cost"] for t in ("0.5", "0.6")]
+    yield f"gains {pct(gain[1]['difference'])} points {ci(gain[1]['ci95'])} at .60; at .50 the gain of {pct(gain[0]['difference'])} is not clear {ci(gain[0]['ci95'])}"
+    picks = load("after_test_span_head")["0.5"]["all_clues"]["picks"]
+    yield "{} questions a budget of .40, {} of .50, {} of .60 and {} of .75".format(*(picks[r] for r in ("0.4", "0.5", "0.6", "0.75")))
+    tasks = {m: v["by_task"] for m, v in final["accuracy"].items()}
+    names = {"gsm8k": ("GSM8K", 188), "gsm_ic": ("GSM-IC", 40), "bbh_date_understanding": ("Date underst.", 62), "bbh_formal_fallacies": ("Formal fallacies", 62),
+             "bbh_logical_deduction_three_objects": ("Logical deduct.", 62), "bbh_navigate": ("Navigation", 62),
+             "bbh_object_counting": ("Object counting", 62), "bbh_tracking_shuffled_objects_three_objects": ("Object tracking", 62)}
+    order = ("fixed@0.5", "v4@0.5", "llmlingua2@0.5", "fixed@0.6", "v4@0.6", "llmlingua2@0.6", "fixed@0.75", "llmlingua2@0.75")
+    for key, (name, n) in names.items():  # saved shares are rounded, so go back to whole counts
+        yield f"{name} & " + " & ".join(pct(round(tasks[m][key] * n) / n) for m in order)
     s, w = grades["strict"], grades["words"]
     yield f"$+{pct(s['labels_minus_teacher_only@0.5']['difference'])}$ {ci(s['labels_minus_teacher_only@0.5']['ci95'])}"
     yield f"${pct(s['labels_minus_teacher_only@0.75_deepseek']['difference'])}$ {ci(s['labels_minus_teacher_only@0.75_deepseek']['ci95'])}"
@@ -91,6 +108,9 @@ def expected():
     yield "{} {} at .60".format(*flip(s["v4_minus_llmlingua2@0.6"]))
     yield "{} {} and".format(*flip(w["v4_minus_llmlingua2@0.5"]))
     yield "${}$ {}".format(*flip(w["v4_minus_llmlingua2@0.6"]))
+    base = final["fixed_v3_minus_llmlingua2"]
+    yield f"{pct(base['0.75']['difference'])} points above LLMLingua-2 {ci(base['0.75']['ci95'])}"
+    yield "trails by {} points {}".format(*flip(base["0.5"]))
     seed = final["criticality_minus_teacher_only"]["by_seed"]
     yield f"$+{pct(seed['44']['difference'])}$ at .50, {ci(seed['44']['ci95'])}"
     more = load("readers/deepseek_labels75")
@@ -99,15 +119,49 @@ def expected():
     a, b = kind["v3@0.5"], kind["v3@0.6"]
     yield f"gains {pct(a['type_only']['gain']['difference'])} and {pct(b['type_only']['gain']['difference'])}"
     yield f"$+{pct(a['chooser_minus_type_only']['difference'])}$ {ci(a['chooser_minus_type_only']['ci95'])} and ${pct(b['chooser_minus_type_only']['difference'])}$ {ci(b['chooser_minus_type_only']['ci95'])}"
+    yield f"gains {pct(a['chooser_within_type']['difference'])} {ci(a['chooser_within_type']['ci95'])} and {pct(b['chooser_within_type']['difference'])} points {ci(b['chooser_within_type']['ci95'])}"
+    yield "by {} points {}".format(*flip(kind["llmlingua2@0.5"]["chooser_minus_type_only"]))
+    pick = load("after_test_pick_version")
+    c, d = (pick[t]["clues_and_structure"]["minus_llmlingua2_at_same_cost"] for t in ("0.5", "0.6"))
+    e = pick["0.5"]["type_only"]["minus_llmlingua2_at_same_cost"]
+    yield f"by {pct(c['difference'])} {ci(c['ci95'])} and {pct(d['difference'])} points {ci(d['ci95'])}"
+    yield f"gains {pct(e['difference'])} {ci(e['ci95'])}"
     head = load("after_test_span_head")["0.5"]["span_head_contribution"]
-    yield f"${pct(head['difference'])}$ {ci(head['ci95'])} at .50"
+    yield f"contribute ${pct(head['difference'])}$ points {ci(head['ci95'])} at .50"
     kinds = load("readers/repair_kinds")
     for key, label in (("negation", "Negation"), ("answer option", "Part of an answer option"), ("number", "Number"), ("name", "Name"), ("other", "Other")):
         k = kinds["kinds"][key]
         yield f"{label} & {k['spans']} & {round(k['spans'] * k['restored_rate'])} & {pct(k['restored_rate'])}"
     yield f"All & {kinds['restored'] + kinds['other']} & {kinds['restored']} & {pct(kinds['restored'] / (kinds['restored'] + kinds['other']))}"
+    yield from earlier_tests()
     errors = load("label_errors")
     yield f"{errors['counted_critical']} critical votes were saved API error messages"
+
+
+def earlier_tests():
+    """The 160-question, 64-question and V1/V2 tests. Nemotron's answers are not in results/, so only its columns go unchecked."""
+    base = pd.read_csv("results/tables/full_cohort/accuracy.csv").query("source_dataset == 'ALL'").set_index(["eval_model", "method", "target_ratio"]).accuracy
+    for method, name in (("grouped_hybrid", "V2 hybrid (ours)"), ("ours", "V2, single words"), ("grouped_signal", "V2, no scorer"), ("llmlingua_budgeted", "LLMLingua"),
+                         ("llmlingua2_budgeted", "LLMLingua-2"), ("selective_context_budgeted", "Selective Context"), ("random", "Random")):
+        cells = [pct(base[reader, method, r]) for reader in ("gpt-oss-120b", "qwen-3.8-27b-fp8") for r in (0.5, 0.75)]
+        yield f"{name} & " + " & ".join(rf"\textbf{{{c}}}" if name == "LLMLingua-2" else c for c in cells)
+    pair = pd.read_csv("results/tables/full_cohort/paired.csv").set_index(["eval_model", "target_ratio", "focus", "other"])
+    a, b = (pair.loc[(reader, 0.5, "grouped_hybrid", "grouped_signal")] for reader in ("gpt-oss-120b", "qwen-3.8-27b-fp8"))
+    yield f"by {pct(a.difference)} points at .50 with GPT-OSS {ci([a.ci_lo, a.ci_hi])} and with Qwen {ci([b.ci_lo, b.ci_hi])}"
+    old = pd.read_csv("results/followup/old_vs_v2_qwen/summary.csv").set_index(["method", "target_ratio"]).loc["grouped_hybrid"]
+    yield f"{pct(old.historical_accuracy[0.5])}\\% and {pct(old.v2_accuracy[0.5])}\\% at .50"
+    yield f"{pct(old.historical_accuracy[0.75])}\\% and {pct(old.v2_accuracy[0.75])}\\% at .75"
+    small = pd.read_csv("results/v3/20261030/test/paired.csv").set_index(["a", "b", "ratio"])
+    student = "student_teacher_cf_word"
+    for r, label in ((0.5, ".50"), (0.75, ".75")):
+        row = small.loc[(student, "student_teacher_only_word", r)]
+        yield f"{label} & Qwen & 64 & $+{pct(row.delta)}$ {ci([row.ci_low, row.ci_high])}"
+    row = small.loc[(student, "v2_grouped_hybrid", 0.5)]
+    yield f"beats V2 by {pct(row.delta)} points at .50 with Qwen {ci([row.ci_low, row.ci_high])}"
+    speed = {x["method"]: x["median_milliseconds"] for x in json.loads(Path("results/v3/20261030/metadata/benchmark.json").read_text(encoding="utf-8"))["results"]}
+    for method, value in speed.items():
+        if method != "v2_grouped_signal":  # not quoted
+            yield f"{pct(value / 100)}\\,ms"
 
 
 def main():

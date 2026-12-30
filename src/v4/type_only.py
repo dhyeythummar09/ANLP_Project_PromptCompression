@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 from src.compressor.budget import TokenCounter
-from src.utils.artifacts import atomic_json
+from src.utils.artifacts import atomic_csv, atomic_json
 from src.v4.after_test import (DATA, DEV, LINGUA, TARGETS, TEST, answers, attach, families, gain, interval,
                                lingua_options, read_csv, train, v3_options)
 from src.v4.risk import Scorer
@@ -57,7 +57,7 @@ def main():
         "llmlingua2": (attach(lingua_options(new[in_dev], scorer), done),
                        attach(lingua_options(pd.concat([new[~in_dev], read_csv(TEST / "llmlingua2.csv")]), scorer),
                               pd.concat([done, answers(TEST, "llmlingua2")])), None)}
-    result = {}
+    result, chosen = {}, []
     for name, (dev, test, model) in sets.items():
         model, groups = model or train(dev), families(test)
         dev, clues = type_clues(dev, task["dev"])
@@ -66,12 +66,15 @@ def main():
         for target in TARGETS:
             full, picks, summary = gain(model, test, target)
             plain, _, plain_summary = gain(simple, test, target)
+            chosen.append(pd.DataFrame({"uid": test.uid.to_numpy()[::4], "method": name, "target_ratio": target,
+                                        "chosen_ratio": test.ratio.to_numpy().reshape(-1, 4)[np.arange(len(picks)), picks]}))
             result[f"{name}@{target}"] = {
                 "chooser": {"kept": summary["kept"], "accuracy": summary["accuracy"], "gain": interval(full, groups)},
                 "type_only": {"kept": plain_summary["kept"], "accuracy": plain_summary["accuracy"], "gain": interval(plain, groups)},
                 "chooser_minus_type_only": interval(full - plain, groups),
                 "chooser_within_type": interval(within_type(test, picks, task["test"]), groups)}
     atomic_json(args.record, result)
+    atomic_csv(pd.concat(chosen), LINGUA / "picks.csv")  # used by src.analysis.grading_check
     print(json.dumps(result, indent=1))
 
 
