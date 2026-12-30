@@ -152,3 +152,7 @@ src/tests/test_label_errors.py,Paper (ACL 2027),API errors are recognised; real 
 src/tests/test_label_gain.py,Paper (ACL 2027),Offline checks for the labels-versus-teacher comparison.
 src/analysis/grading_check.py,Paper (ACL 2027),Do the compressor comparisons depend on how strictly answers are graded?
 src/tests/test_grading_check.py,Paper (ACL 2027),The generous rule never accepts a different or unclear answer.
+src/analysis/paper_figures.py,Paper (ACL 2027),Figure 1 of the paper and the breakdowns its text quotes.
+src/analysis/repair_kinds.py,Paper (ACL 2027),Which deleted spans the group check had to restore.
+src/analysis/check_paper.py,Paper (ACL 2027),Checks the results quoted in paper/main.tex against results/paper.
+src/v4/type_only.py,Paper (ACL 2027),How much of the learned budget is just knowing the question type?
