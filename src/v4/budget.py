@@ -17,7 +17,7 @@ import pandas as pd
 from src.compressor.budget import TokenCounter, select_to_budget, words
 from src.utils.artifacts import atomic_csv, atomic_json, digest, file_hash
 from src.v4.collect import FIXED
-from src.v4.risk import FEATURE_SETS, Scorer, classifier, features
+from src.v4.risk import FEATURE_SETS, Scorer, features
 
 COLUMNS = FEATURE_SETS["all"]
 TARGETS = (0.5, 0.6)
@@ -53,6 +53,34 @@ def price_for(value, cost, target, rounds=80):
     return high
 
 
+def logistic(x, y, c=0.3, steps=100):
+    """Newton fit of scikit-learn's LogisticRegression(C=c) objective: free intercept, L2 on the rest."""
+    x = np.column_stack([x, np.ones(len(x))])
+    ridge, w = np.diag([1.0] * (x.shape[1] - 1) + [0.0]), np.zeros(x.shape[1])
+    for _ in range(steps):
+        p = 1 / (1 + np.exp(-(x @ w)))
+        step = np.linalg.solve(ridge + c * (x.T * (p * (1 - p))) @ x, ridge @ w + c * x.T @ (p - y))
+        w = w - step
+        if np.abs(step).max() < 1e-10:
+            return w[:-1], w[-1]
+    raise RuntimeError("Logistic fit did not converge")
+
+
+def train(long, columns=COLUMNS):
+    """Chooser as plain numbers; ``long`` has one row per question and budget, in FIXED order."""
+    x = long[columns].to_numpy(float)
+    mean, scale = x.mean(0), x.std(0)
+    scale = np.where(scale == 0, 1.0, scale)
+    coef, intercept = logistic((x - mean) / scale, long.correct.to_numpy(float))
+    model = {"columns": list(columns), "mean": mean.tolist(), "scale": scale.tolist(),
+             "coef": coef.tolist(), "intercept": float(intercept)}
+    value = predict(model, long)
+    shape = (-1, len(FIXED))
+    cost = long.cost.to_numpy().reshape(shape)
+    model["prices"] = {str(t): price_for(value.reshape(shape), cost, t) for t in TARGETS}
+    return model
+
+
 def fit(run, model_dir, record):
     answers = pd.concat([pd.read_csv(p) for p in sorted(run.glob("shard*/responses.csv"))])
     right = answers[answers.method == "fixed"].set_index(["uid", "target_ratio"]).correct.astype(int)
@@ -60,16 +88,7 @@ def fit(run, model_dir, record):
     scorer, counter = Scorer(model_dir), TokenCounter()
     long = pd.DataFrame([{"uid": uid, **row} for uid in sorted(text.index) for row in budget_rows(text[uid], scorer, counter)])
     long["correct"] = [right[key] for key in zip(long.uid, long.ratio)]
-    pipeline = classifier().fit(long[COLUMNS], long.correct)
-    scale, regression = pipeline[0], pipeline[1]
-    model = {"columns": COLUMNS, "mean": scale.mean_.tolist(), "scale": scale.scale_.tolist(),
-             "coef": regression.coef_[0].tolist(), "intercept": float(regression.intercept_[0])}
-    value = predict(model, long)
-    if not np.allclose(value, pipeline.predict_proba(long[COLUMNS])[:, 1]):
-        raise AssertionError("Exported model differs from the fitted one")
-    shape = (len(text), len(FIXED))
-    cost = long.cost.to_numpy().reshape(shape)
-    model["prices"] = {str(t): price_for(value.reshape(shape), cost, t) for t in TARGETS}
+    model = train(long)
     model.update(budgets=FIXED, questions=len(text), v3_weights=file_hash(Path(model_dir) / "model.safetensors"),
                  answers=digest(sorted(zip(long.uid, long.ratio.tolist(), long.correct.tolist()))),
                  note="Frozen before any final-test answer. Mean kept on new questions may drift from the target.")

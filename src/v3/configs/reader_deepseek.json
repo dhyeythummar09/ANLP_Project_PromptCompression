@@ -1,0 +1,29 @@
+{
+  "reader": {
+    "enabled": true,
+    "model": {
+      "backend": "hosted",
+      "provider": "openai-compatible",
+      "name": "deepseek-v4.1-flash-1214",
+      "base_url": "https://models.jarvislabs.net/v1",
+      "api_key_env": "JARVISLABS_API_KEY",
+      "temperature": 0,
+      "reasoning_effort": "low",
+      "max_tokens": 8192,
+      "max_attempts": 2,
+      "sleep_seconds": 0.1,
+      "timeout": 120
+    },
+    "allowed_served_models": [
+      "deepseek-v4.1-flash-1214"
+    ],
+    "key_file": "src/jarvis.env",
+    "pilot_questions": 4,
+    "pilot_min_accuracy": 0.5,
+    "limit_inr": 500,
+    "guard_input_inr_per_million": 7.29,
+    "guard_output_inr_per_million": 51.08,
+    "quote_input_inr_per_million": 6.63,
+    "quote_output_inr_per_million": 46.44
+  }
+}

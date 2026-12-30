@@ -1,0 +1,58 @@
+{
+  "answers": {
+    "all_safe": {
+      "sets": 148,
+      "cut_off": 5,
+      "strict_failures": 28,
+      "kind_failures": 26
+    },
+    "matched_random": {
+      "sets": 444,
+      "cut_off": 15,
+      "strict_failures": 229,
+      "kind_failures": 206
+    }
+  },
+  "strict": {
+    "all_safe": 0.1891891891891892,
+    "all_safe_ci95": [
+      0.12837837837837837,
+      0.25675675675675674
+    ],
+    "matched_random": 0.5157657657657656,
+    "difference": 0.32657657657657657,
+    "difference_ci95": [
+      0.25,
+      0.4009009009009009
+    ],
+    "paired_questions": 148
+  },
+  "kind": {
+    "all_safe": 0.17567567567567569,
+    "all_safe_ci95": [
+      0.12145270270270273,
+      0.24324324324324326
+    ],
+    "matched_random": 0.4639639639639639,
+    "difference": 0.2882882882882883,
+    "difference_ci95": [
+      0.21396396396396394,
+      0.36036036036036034
+    ],
+    "paired_questions": 148
+  },
+  "kind_cut_off_dropped": {
+    "all_safe": 0.14685314685314685,
+    "all_safe_ci95": [
+      0.0979020979020979,
+      0.2097902097902098
+    ],
+    "matched_random": 0.45104895104895093,
+    "difference": 0.3041958041958042,
+    "difference_ci95": [
+      0.2214160839160839,
+      0.3822843822843822
+    ],
+    "paired_questions": 143
+  }
+}

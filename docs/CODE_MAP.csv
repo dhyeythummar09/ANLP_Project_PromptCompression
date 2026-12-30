@@ -132,3 +132,15 @@ src/tests/test_v4_compress.py,Paper (ACL 2027),Offline checks of the v4 stopping
 src/tests/test_v4_risk.py,Paper (ACL 2027),Offline checks for joint-risk features; no weights or API calls.
 src/tests/test_joint_deletion.py,Paper (ACL 2027),Offline joint-deletion checks with a fake reader; no API calls or weights.
 src/tests/test_matched_control.py,Paper (ACL 2027),Offline check that random deletions match the safe deletion they stand in for.
+src/v4/after_test.py,Paper (ACL 2027),Two checks added after the final test; see docs/paper_after_test_plan.md.
+src/v4/final_test.py,Paper (ACL 2027),"Final test: assemble every compressed prompt, then report the planned comparisons."
+src/tests/test_v4_after_test.py,Paper (ACL 2027),Offline checks for the checks added after the final test.
+src/v4/pick_version.py,Paper (ACL 2027),Pick the better whole shortened prompt; check 3 in docs/paper_after_test_plan.md.
+src/tests/test_v4_pick_version.py,Paper (ACL 2027),Offline checks for picking a whole shortened prompt.
+src/analysis/long_prompts.py,Paper (ACL 2027),Joint deletion on long prompts (HotpotQA); part 2 of docs/paper_readers_plan.md.
+src/analysis/answer_check.py,Paper (ACL 2027),Do joint-deletion failures survive a kinder reading of the answers?
+src/analysis/put_back.py,Paper (ACL 2027),Why do individually safe spans break the answer together? Part 4 of docs/paper_readers_plan.md.
+src/tests/test_long_prompts.py,Paper (ACL 2027),Offline checks for the long-prompt joint-deletion test.
+src/tests/test_answer_check.py,Paper (ACL 2027),"The kinder grade must forgive wording, never a different answer."
+src/tests/test_put_back.py,Paper (ACL 2027),Offline checks for the put-one-back test.
+src/tests/test_artifact_writes.py,Paper (ACL 2027),A file briefly held by another program must not kill a long run.

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import time
 import importlib.metadata
 import math
 
@@ -40,6 +41,17 @@ def file_hash(path):
             h.update(block)
     return h.hexdigest()
 
+def replace_file(temporary, path, tries=50):
+    """Windows refuses to replace a file while another process reads it; wait briefly."""
+    for attempt in range(tries):
+        try:
+            return os.replace(temporary, path)
+        except PermissionError:
+            if attempt == tries - 1:
+                raise
+            time.sleep(0.1)
+
+
 def atomic_json(path, value):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -48,7 +60,7 @@ def atomic_json(path, value):
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
             json.dump(json_ready(value), stream, indent=2, ensure_ascii=False, allow_nan=False, default=str)
             stream.write("\n")
-        os.replace(temporary, path)
+        replace_file(temporary, path)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
@@ -72,7 +84,7 @@ def atomic_csv(frame, path):
     os.close(fd)
     try:
         frame.to_csv(temporary, index=False)
-        os.replace(temporary, path)
+        replace_file(temporary, path)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)

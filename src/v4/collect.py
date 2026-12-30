@@ -41,25 +41,36 @@ def compress(questions, scorer, counter):
     return pd.DataFrame(rows)
 
 
-def ask_patiently(reader, text, waits=(30, 60, 120, 240), sleep=time.sleep):
+def ask_patiently(reader, text, waits=(30, 60, 120, 240), sleep=time.sleep, **options):
     """Wait out rate limits and dropped connections; stop on anything else."""
-    answer = reader.ask(text)
+    answer = reader.ask(text, **options)
     for wait in waits:
         if answer["generation"]["status"] not in TRANSIENT:
             break
         sleep(wait)
-        answer = reader.ask(text, retry_failed=True)
+        answer = reader.ask(text, retry_failed=True, **options)
     reader.stop_on(answer)
     return answer
 
 
 def read(out, shard, limit_inr, config):
     table = pd.read_csv(out / "compressed.csv", keep_default_na=False, dtype={"ground_truth_answer": str})
-    if shard == "missing":  # finish whatever the numbered shards left, on a separate ledger
+    if shard.startswith("missing"):  # finish what the numbered shards left, on separate ledgers
+        index, count = map(int, (shard.split(":") + ["0/1"])[1].split("/"))
         done = pd.concat([pd.read_csv(p) for p in sorted(out.glob("shard*of*/responses.csv"))])
         done = set(zip(done.uid, done.method, done.target_ratio))
         part = table[[key not in done for key in zip(table.uid, table.method, table.target_ratio)]]
-        return ask_all(out, part, out / "shard_missing", shard, limit_inr, config)
+        uids = {uid: i for i, uid in enumerate(sorted(part.uid.unique(), key=lambda u: digest(["shard", u])))}
+        part = part[part.uid.map(uids) % count == index]
+        # Never "shard*of*": these folders must not count as finished numbered shards.
+        name = "shard_missing" if count == 1 else f"shard_missing_{index}"
+        return ask_all(out, part, out / name, shard, limit_inr, config)
+    if shard == "rest":  # whatever every earlier folder left; run alone, after they stop
+        folder = out / "shard_rest"
+        done = pd.concat([pd.read_csv(p) for p in sorted(out.glob("shard*/responses.csv")) if p.parent != folder])
+        done = set(zip(done.uid, done.method, done.target_ratio))
+        part = table[[key not in done for key in zip(table.uid, table.method, table.target_ratio)]]
+        return ask_all(out, part, folder, shard, limit_inr, config)
     index, count = map(int, shard.split("/"))
     # Hash order mixes tasks evenly across shards.
     order = {uid: i for i, uid in enumerate(sorted(table.uid.unique(), key=lambda u: digest(["shard", u])))}

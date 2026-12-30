@@ -20,6 +20,7 @@ def main():
     ap.add_argument("--model", required=True)
     ap.add_argument("--problems", required=True)
     ap.add_argument("--output", type=Path, default=Path("outputs/paper_test/llmlingua2.csv"))
+    ap.add_argument("--ratios", nargs="+", type=float, default=RATIOS)
     ap.add_argument("--limit", type=int)
     args = ap.parse_args()
     questions = pd.read_csv(args.problems, keep_default_na=False, dtype={"ground_truth_answer": str}).head(args.limit)
@@ -31,7 +32,7 @@ def main():
         if q["uid"] in done:
             continue
         text, total = q["original_prompt"], counter(q["original_prompt"])
-        for ratio in RATIOS:
+        for ratio in args.ratios:
             output, status, _ = runner.run_budgeted("llmlingua2_budgeted", text, ratio, math.floor(ratio * total), counter)
             rows.append({**{k: q[k] for k in ("uid", "base_group_id", "source_dataset", "original_prompt", "ground_truth_answer")},
                          "method": "llmlingua2", "target_ratio": ratio, "actual_ratio": counter(output) / total,

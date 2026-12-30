@@ -23,6 +23,7 @@ from src.utils.answer_matching import grade_answer
 from src.utils.artifacts import atomic_csv, atomic_json, digest, file_hash, resume_manifest
 from src.utils.statistics import cluster_ci
 from src.v3.reader import open_reader
+from src.v4.collect import ask_patiently
 
 TOLERANCE = 0.03
 
@@ -122,8 +123,7 @@ def main():
     with open_reader({"output_dir": str(out), "project_root": ".", "reader": settings}) as reader:
         for t in tasks:
             p = problems.loc[t["uid"]]
-            answer = reader.ask(delete_spans(p.original_prompt, t["spans"]))
-            reader.stop_on(answer)
+            answer = ask_patiently(reader, delete_spans(p.original_prompt, t["spans"]))
             generation = answer["generation"]
             grade = grade_answer(generation["text"], str(p.ground_truth_answer), p.original_prompt)
             rows.append({**t, "spans": json.dumps(t["spans"]), "parsed": grade.status == "ok",

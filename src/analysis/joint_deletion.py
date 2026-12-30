@@ -27,6 +27,7 @@ from src.utils.answer_matching import grade_answer
 from src.utils.artifacts import atomic_csv, atomic_json, digest, file_hash, resume_manifest
 from src.utils.statistics import cluster_ci
 from src.v3.reader import open_reader
+from src.v4.collect import ask_patiently
 
 SIZES = (2, 4, 8)
 LINKS = ("repeat", "sentence")
@@ -106,15 +107,14 @@ def planned_calls(questions, draws):
     return total
 
 
-def run_question(reader, q, draws, seed):
+def run_question(reader, q, draws, seed, grader=grade_answer):
     rows = []
 
     def ask(kind, spans, draw=0, replicate=None):
         text = delete_spans(q["question"], spans) if spans else q["question"]
-        answer = reader.ask(text, replicate=replicate)
-        reader.stop_on(answer)
+        answer = ask_patiently(reader, text, replicate=replicate)
         generation = answer["generation"]
-        grade = grade_answer(generation["text"], q["gold"], q["question"])
+        grade = grader(generation["text"], q["gold"], q["question"])
         correct = bool(grade.correct and generation["status"] == "ok")
         rows.append({"uid": q["uid"], "family": q["family"], "source_dataset": q["source_dataset"],
                      "kind": kind, "k": len(spans), "draw": draw, "repeat": replicate is not None,
@@ -205,6 +205,18 @@ def summarize(table):
                                  (("numeric", table[numeric]), ("choice", table[~numeric])) if len(part)}}
 
 
+def merge(run, questions):
+    parts = [pd.read_csv(p) for p in sorted(run.glob("shard*of*/responses.csv"))]
+    table = pd.concat(parts, ignore_index=True)
+    order = {q["uid"]: i for i, q in enumerate(questions)}
+    if set(table.uid) != set(order) or table.duplicated(["uid", "kind", "k", "draw", "spans"]).any():
+        raise ValueError(f"Shards incomplete or overlapping: {table.uid.nunique()} of {len(order)} questions")
+    table = table.iloc[table.uid.map(order).argsort(kind="stable")]
+    atomic_csv(table, run / "responses.csv")
+    atomic_json(run / "summary.json", summarize(table))
+    print(json.dumps(summarize(table), indent=2))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--consensus", required=True)
@@ -218,6 +230,8 @@ def main():
     ap.add_argument("--limit-inr", type=float, default=1500)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--exclude-run", nargs="*", default=[], help="responses.csv of earlier runs; their families are skipped")
+    ap.add_argument("--shard", default="0/1", help="i/n: run every n-th question in its own folder and ledger")
+    ap.add_argument("--merge", action="store_true", help="Join finished shard folders into one run")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
     votes = pd.read_csv(args.consensus, keep_default_na=False, dtype={"ground_truth_answer": str})
@@ -226,6 +240,10 @@ def main():
     questions = select_questions(votes, problems, args.questions, args.min_spans, args.pool, args.seed, seen)
     if not questions:
         raise ValueError("No question has enough unanimously safe, non-overlapping spans")
+    if args.merge:
+        return merge(Path(args.output_dir), questions)
+    index, count = map(int, args.shard.split("/"))
+    selection, questions = digest(questions), questions[index::count]
     settings = json.loads(Path(args.config).read_text(encoding="utf-8"))["reader"]
     settings["limit_inr"] = args.limit_inr
     print(json.dumps({"questions": len(questions), "max_calls": planned_calls(questions, args.draws),
@@ -233,11 +251,12 @@ def main():
                       "by_dataset": pd.Series([q["source_dataset"] for q in questions]).value_counts().to_dict()}, indent=2))
     if args.dry_run:
         return
-    out = Path(args.output_dir)
+    out = Path(args.output_dir) / (f"shard{index}of{count}" if count > 1 else "")
     out.mkdir(parents=True, exist_ok=True)
     resume_manifest(out / "responses.csv", {"stage": "joint_deletion", "consensus": file_hash(args.consensus),
-        "selection": digest(questions), "draws": args.draws, "seed": args.seed,
-        "design": [*map(str, SIZES), *LINKS, "all_safe"], "excluded_families": sorted(seen), "reader": settings["model"]})
+        "selection": selection, "draws": args.draws, "seed": args.seed,
+        "design": [*map(str, SIZES), *LINKS, "all_safe"], "excluded_families": sorted(seen), "reader": settings["model"],
+        **({"shard": args.shard} if count > 1 else {})})
     config = {"output_dir": str(out), "project_root": ".", "reader": settings}
     rows = []
     with open_reader(config) as reader:
