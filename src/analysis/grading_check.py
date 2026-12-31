@@ -89,6 +89,21 @@ def main():
                 block[f"v4_minus_{base}@{ratio}"] = compare(right["v4", ratio].to_numpy() - at_cost(base, mean), groups)
         for ratio in (0.5, 0.6, 0.75):
             block[f"fixed_minus_llmlingua2@{ratio}"] = compare((right["fixed", ratio] - right["llmlingua2", ratio]).to_numpy(), groups)
+        # Added on 31 December 2026: V3 read off its own curve at LLMLingua-2's cost, and V4 without its two best tasks.
+        for ratio in (0.5, 0.6, 0.75):
+            same = at_cost("fixed", kept["llmlingua2", ratio].mean())
+            block[f"fixed_minus_llmlingua2_same_cost@{ratio}"] = compare(same - right["llmlingua2", ratio].to_numpy(), groups)
+        rest = ~right.index.str.contains("object_counting|tracking_shuffled")
+        ratios = list(CURVES["fixed"])
+        for ratio in (0.5, 0.6):
+            cost = kept["fixed"][ratios][rest].mean().to_numpy()
+            mean = kept["v4", ratio][rest].mean()
+            weights = np.array([np.interp(mean, cost, unit) for unit in np.eye(len(ratios))])
+            block[f"v4_minus_fixed_without_counting_tracking@{ratio}"] = compare(
+                right["v4", ratio].to_numpy()[rest] - right["fixed"][ratios].to_numpy()[rest] @ weights, groups[rest])
+            block[f"v4_net_extra_correct@{ratio}"] = {
+                "all": int((right["v4", ratio] - right["fixed", ratio]).sum()),
+                "counting_and_tracking": int((right["v4", ratio] - right["fixed", ratio])[~rest].sum())}
         block["labels_minus_teacher_only@0.5"] = label_gain(right, 0.5, groups)
         other = more.pivot(index="uid", columns=keys, values=rule).astype(float).reindex(right.index)
         block["labels_minus_teacher_only@0.75_deepseek"] = label_gain(other, 0.75, groups)

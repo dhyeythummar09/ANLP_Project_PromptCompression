@@ -1,0 +1,171 @@
+{
+  "questions": 600,
+  "fixed@0.4": {
+    "tokens_in": 107.765,
+    "tokens_out": 764.6816666666666,
+    "tokens_out_median": 541.5,
+    "seconds_median": 2.3929836000315845,
+    "extra_out": {
+      "difference": 435.54833333333335,
+      "ci95": [
+        378.4842916666667,
+        498.2700416666666
+      ]
+    },
+    "both_correct": {
+      "questions": 146,
+      "extra_out_mean": 161.31506849315068,
+      "extra_out_median": 108.5
+    }
+  },
+  "fixed@0.5": {
+    "tokens_in": 115.91,
+    "tokens_out": 775.8916666666667,
+    "tokens_out_median": 468.0,
+    "seconds_median": 2.126818499993533,
+    "extra_out": {
+      "difference": 446.7583333333333,
+      "ci95": [
+        373.2080833333333,
+        526.0052916666665
+      ]
+    },
+    "both_correct": {
+      "questions": 266,
+      "extra_out_mean": 363.59022556390977,
+      "extra_out_median": 145.0
+    }
+  },
+  "fixed@0.6": {
+    "tokens_in": 123.605,
+    "tokens_out": 623.46,
+    "tokens_out_median": 353.0,
+    "seconds_median": 1.7602985501289368,
+    "extra_out": {
+      "difference": 294.32666666666665,
+      "ci95": [
+        244.46629166666668,
+        349.50737499999997
+      ]
+    },
+    "both_correct": {
+      "questions": 413,
+      "extra_out_mean": 236.28087167070217,
+      "extra_out_median": 65.0
+    }
+  },
+  "fixed@0.75": {
+    "tokens_in": 135.00333333333333,
+    "tokens_out": 373.515,
+    "tokens_out_median": 283.0,
+    "seconds_median": 1.4366141998907551,
+    "extra_out": {
+      "difference": 44.38166666666667,
+      "ci95": [
+        28.701375000000002,
+        61.77158333333331
+      ]
+    },
+    "both_correct": {
+      "questions": 564,
+      "extra_out_mean": 39.65070921985816,
+      "extra_out_median": 10.0
+    }
+  },
+  "llmlingua2@0.5": {
+    "tokens_in": 112.57666666666667,
+    "tokens_out": 696.3783333333333,
+    "tokens_out_median": 398.0,
+    "seconds_median": 1.8689419500296935,
+    "extra_out": {
+      "difference": 367.245,
+      "ci95": [
+        308.22758333333337,
+        434.91725
+      ]
+    },
+    "both_correct": {
+      "questions": 343,
+      "extra_out_mean": 219.4198250728863,
+      "extra_out_median": 74.0
+    }
+  },
+  "llmlingua2@0.6": {
+    "tokens_in": 120.47166666666666,
+    "tokens_out": 587.8216666666667,
+    "tokens_out_median": 340.0,
+    "seconds_median": 1.694422100088559,
+    "extra_out": {
+      "difference": 258.68833333333333,
+      "ci95": [
+        212.35079166666665,
+        308.294625
+      ]
+    },
+    "both_correct": {
+      "questions": 455,
+      "extra_out_mean": 183.85494505494506,
+      "extra_out_median": 51.0
+    }
+  },
+  "llmlingua2@0.75": {
+    "tokens_in": 132.62333333333333,
+    "tokens_out": 414.8016666666667,
+    "tokens_out_median": 293.0,
+    "seconds_median": 1.469769800081849,
+    "extra_out": {
+      "difference": 85.66833333333334,
+      "ci95": [
+        64.002625,
+        109.99116666666664
+      ]
+    },
+    "both_correct": {
+      "questions": 545,
+      "extra_out_mean": 70.49174311926606,
+      "extra_out_median": 22.0
+    }
+  },
+  "original@1.0": {
+    "tokens_in": 153.92166666666665,
+    "tokens_out": 329.1333333333333,
+    "tokens_out_median": 258.0,
+    "seconds_median": 1.3557618000777438
+  },
+  "v4@0.5": {
+    "tokens_in": 116.55166666666666,
+    "tokens_out": 601.4466666666667,
+    "tokens_out_median": 364.0,
+    "seconds_median": 1.7418123499955982,
+    "extra_out": {
+      "difference": 272.31333333333333,
+      "ci95": [
+        225.49833333333333,
+        324.3988333333333
+      ]
+    },
+    "both_correct": {
+      "questions": 339,
+      "extra_out_mean": 113.33923303834808,
+      "extra_out_median": 37.0
+    }
+  },
+  "v4@0.6": {
+    "tokens_in": 123.04166666666667,
+    "tokens_out": 509.30833333333334,
+    "tokens_out_median": 318.0,
+    "seconds_median": 1.576126450090669,
+    "extra_out": {
+      "difference": 180.175,
+      "ci95": [
+        141.67795833333335,
+        226.50066666666666
+      ]
+    },
+    "both_correct": {
+      "questions": 443,
+      "extra_out_mean": 95.3273137697517,
+      "extra_out_median": 26.0
+    }
+  }
+}

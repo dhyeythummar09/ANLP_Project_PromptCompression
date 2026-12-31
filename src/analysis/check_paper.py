@@ -108,11 +108,20 @@ def expected():
     yield "{} {} at .60".format(*flip(s["v4_minus_llmlingua2@0.6"]))
     yield "{} {} and".format(*flip(w["v4_minus_llmlingua2@0.5"]))
     yield "${}$ {}".format(*flip(w["v4_minus_llmlingua2@0.6"]))
-    base = final["fixed_v3_minus_llmlingua2"]
-    yield f"{pct(base['0.75']['difference'])} points above LLMLingua-2 {ci(base['0.75']['ci95'])}"
-    yield "trails by {} points {}".format(*flip(base["0.5"]))
-    seed = final["criticality_minus_teacher_only"]["by_seed"]
-    yield f"$+{pct(seed['44']['difference'])}$ at .50, {ci(seed['44']['ci95'])}"
+    same = {r: grades["strict"][f"fixed_minus_llmlingua2_same_cost@{r}"] for r in (0.5, 0.75)}
+    yield f"($+{pct(same[0.75]['difference'])}$ {ci(same[0.75]['ci95'])})"
+    yield "by {} points at .50 {}".format(*flip(same[0.5]))
+    yield from seeds(final["criticality_minus_teacher_only"], load("readers/deepseek_labels75")["labels_minus_teacher_only"])
+    rest = [grades["strict"][f"v4_minus_fixed_without_counting_tracking@{r}"] for r in (0.5, 0.6)]
+    extra = grades["strict"]["v4_net_extra_correct@0.5"]
+    yield f"supply {extra['counting_and_tracking']} of the {extra['all']} net extra correct answers"
+    yield f"the gains are {pct(rest[0]['difference'])} {ci(rest[0]['ci95'])} and {pct(rest[1]['difference'])} points {ci(rest[1]['ci95'])}"
+    cut = load("after_test_threshold")
+    a, b, c, d = (cut[k] for k in ("v3@0.5", "v3@0.6", "llmlingua2@0.5", "llmlingua2@0.6"))
+    yield f"(${pct(a['gain']['difference'])}$ {ci(a['gain']['ci95'])} at .50, ${pct(b['gain']['difference'])}$ {ci(b['gain']['ci95'])} at .60)"
+    lead = [x["chooser_minus_threshold"] for x in (a, b, c, d)]
+    yield f"leads it by {pct(lead[0]['difference'])} {ci(lead[0]['ci95'])} and {pct(lead[1]['difference'])} points {ci(lead[1]['ci95'])}"
+    yield f"($+{pct(lead[2]['difference'])}$ {ci(lead[2]['ci95'])} and $+{pct(lead[3]['difference'])}$ {ci(lead[3]['ci95'])})"
     more = load("readers/deepseek_labels75")
     yield f"({more['asked']:,} prompts)"
     kind = load("after_test_type_only")
@@ -134,6 +143,13 @@ def expected():
         yield f"{label} & {k['spans']} & {round(k['spans'] * k['restored_rate'])} & {pct(k['restored_rate'])}"
     yield f"All & {kinds['restored'] + kinds['other']} & {kinds['restored']} & {pct(kinds['restored'] / (kinds['restored'] + kinds['other']))}"
     yield from earlier_tests()
+    yield from cost()
+    tests = sum(d["all_safe"]["sets"] for d in joint.values())  # one repeated single deletion per question
+    bound = 1 - 0.05 ** (1 / tests)
+    yield f"Zero failures in {tests} repeats"
+    yield f"at most {pct(bound)}\\% per deletion"
+    yield f"at most {pct(1 - (1 - bound) ** 11.8)}\\% of answers"
+    yield f"({pct(min(d['all_safe']['failure_ci95'][0] for d in joint.values()))}\\% or more)"
     errors = load("label_errors")
     yield f"{errors['counted_critical']} critical votes were saved API error messages"
 
@@ -162,6 +178,33 @@ def earlier_tests():
     for method, value in speed.items():
         if method != "v2_grouped_signal":  # not quoted
             yield f"{pct(value / 100)}\\,ms"
+
+
+def seeds(low, high):
+    """Mean and t-interval over the three training seeds (t = 4.303 for two degrees of freedom)."""
+    spans = []
+    for block in (low, high):
+        x = pd.Series([v["difference"] for v in block["by_seed"].values()])
+        half = 4.302653 * x.std() / len(x) ** 0.5
+        spans.append((pct(x.mean() - half), pct(x.mean() + half)))
+    yield f"spans ${spans[0][0]}$ to {spans[0][1]} points at .50 and ${spans[1][0]}$ to {spans[1][1]} at .75"
+
+
+def cost():
+    """Compression time of V3/V4 on a CPU, and what the reader reads and writes."""
+    time, tokens = load("v4_timing"), load("reader_tokens")
+    yield f"from {pct(time['v3']['median_ms'] / 100)} to {pct(time['v4']['median_ms'] / 100)}\\,ms"
+    whole = lambda pair: rf"\ci{{{pair[0]:.0f}}}{{{pair[1]:.0f}}}"
+    full, v4, lingua = tokens["original@1.0"], tokens["v4@0.5"], tokens["llmlingua2@0.5"]
+    yield f"reads {full['tokens_in'] - v4['tokens_in']:.0f} fewer tokens per question but writes {v4['extra_out']['difference']:.0f} more {whole(v4['extra_out']['ci95'])}"
+    yield f"with {lingua['extra_out']['difference']:.0f} more {whole(lingua['extra_out']['ci95'])}"
+    yield f"a median of {v4['both_correct']['extra_out_median']:.0f} tokens"
+    yield f"({tokens['fixed@0.75']['extra_out']['difference']:.0f} tokens for V3)"
+    yield f"average {full['tokens_in']:.0f} input tokens"
+    for key, row in tokens.items():
+        if "@" in key:
+            extra = "--" if key == "original@1.0" else f"+{row['extra_out']['difference']:.0f} {whole(row['extra_out']['ci95'])}"
+            yield f"& {row['tokens_in']:.0f} & {row['tokens_out']:.0f} & {extra} & {row['seconds_median']:.1f}"
 
 
 def main():

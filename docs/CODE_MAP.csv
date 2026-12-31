@@ -156,3 +156,6 @@ src/analysis/paper_figures.py,Paper (ACL 2027),Figure 1 of the paper and the bre
 src/analysis/repair_kinds.py,Paper (ACL 2027),Which deleted spans the group check had to restore.
 src/analysis/check_paper.py,Paper (ACL 2027),Checks the results quoted in paper/main.tex against results/paper.
 src/v4/type_only.py,Paper (ACL 2027),How much of the learned budget is just knowing the question type?
+src/analysis/reader_tokens.py,Paper (ACL 2027),Does the reader write more when its question is compressed?
+src/v4/timing.py,Paper (ACL 2027),Compression time of V3 and V4 on one CPU.
+src/v4/threshold_rule.py,Paper (ACL 2027),Baseline for V4: one keep-probability cutoff for all questions (LLMLingua-2 Appendix L).

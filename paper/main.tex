@@ -25,7 +25,7 @@
 \maketitle
 
 \begin{abstract}
-A natural way to decide what a prompt can lose is to delete one span at a time and check whether the model still answers correctly. We test whether such single-span checks can be trusted when many spans are deleted at once, as extractive compressors do. On 150 short reasoning questions and three LLM readers, we delete spans that the \emph{same} reader answered correctly without, one at a time. Deleting all of them together breaks 18.9--26.8\% of answers, although none of 445 repeated single deletions failed. The checks are still informative: deleting the same amount of random text breaks 47.7--54.1\%. On long multi-paragraph prompts, where half the text can go, the effect is small and depends on how answers are graded. Restoring a few spans until the reader recovers also helps a second reader, but not clearly more than restoring random ones. We then build four compressors from 13,966 multi-reader span labels. The labels are easy to predict (AUC .907), but adding them to a trained compressor changes accuracy by only $+0.6$ and $-0.1$ points on 600 questions at two budgets. Choosing the budget per question helps more, gaining 9.0 points over a fixed budget at equal cost, mostly by adapting to the task. Single-span criticality is measurable and learnable, but it does not certify a compressed prompt.
+A natural way to decide what a prompt can lose is to delete one span at a time and check whether the model still answers correctly. We test whether such single-span checks can be trusted when many spans are deleted at once, as extractive compressors do. On 150 short reasoning questions and three LLM readers, we delete spans that the \emph{same} reader answered correctly without, one at a time. Deleting all of them together breaks 18.9--26.8\% of answers, although none of 445 repeated single deletions failed. The checks are still informative: deleting the same amount of random text breaks 47.7--54.1\%. On long multi-paragraph prompts, where half the text can go, the effect is small and depends on how answers are graded. Restoring a few spans until the reader recovers also helps a second reader, but not clearly more than restoring random ones. We also evaluate four compressors built on 13,966 multi-reader span labels. The labels are easy to predict (AUC .907), but adding them to a trained compressor brings no measurable gain ($+0.6$ and $-0.1$ points on 600 questions at two budgets). Choosing the budget per question helps more, gaining 9.0 points over a fixed budget at equal cost, mostly by adapting to the task. Single-span criticality is measurable and learnable, but it does not certify a compressed prompt.
 \end{abstract}
 
 \section{Introduction}
@@ -41,7 +41,9 @@ A cake of 400 grams is divided into \underline{eight} equal parts. Nathalie eats
 
 All three of our readers answer correctly (100) when any one underlined word is deleted: ``eight equal parts'' and ``one-eighth'' back each other up. All three fail, twice in a row, when the four are deleted together. One of them then assumes that Nathalie ate a quarter of the cake.
 
-This paper measures how common such failures are, and what they mean for using single-span \emph{criticality} to guide compression. We ask four questions.
+Our interest began with a puzzle. A compressor we had built to protect critical spans kept more of them than LLMLingua-2 (79.5\% vs.\ 70.3--71.1\%), yet answered 16 to 23 points fewer questions correctly (\S\ref{sec:compress}).
+
+This paper measures how common joint failures are, and what they mean for using single-span \emph{criticality} to guide compression. We ask four questions.
 \textbf{RQ1:} Which spans are critical one at a time, do models agree on them, and can a small model predict them (\S\ref{sec:labels})?
 \textbf{RQ2:} Are spans that are safe to delete alone still safe together, on short and long prompts, and does checking them as a group repair the damage (\S\ref{sec:joint}--\ref{sec:group})?
 \textbf{RQ3:} Do criticality labels improve a compressor (\S\ref{sec:compress})?
@@ -52,18 +54,17 @@ Our contributions are:
 \setlength\itemsep{0pt}
 \item A joint-deletion test in which every deleted span was first verified by the same reader, with repeat-call and matched random-text controls. On short questions the failure appears for three readers and grows with the number of deletions (\S\ref{sec:joint}); on long prompts it is small and not robust to grading (\S\ref{sec:long}).
 \item A test of a known remedy, restoring spans until the group is safe, that asks whether the repair carries over to a reader that took no part in it (\S\ref{sec:group}).
-\item A multi-reader criticality dataset of 13,966 spans with an analysis by span type, task and reader (\S\ref{sec:labels}), and four compressors built on it (\S\ref{sec:compress}): two hybrids (V1, V2), a fast trained student (V3) and a dynamic version that chooses its budget per question (V4).
-\item Evidence on what helps them. In a matched, three-seed test the labels do not improve V3 at two budgets, while V4's dynamic budget improves on fixed budgets and, at one of two budgets, clearly helps LLMLingua-2.
+\item A multi-reader criticality dataset of 13,966 spans (\S\ref{sec:labels}) and four compressors built on it (\S\ref{sec:compress}): two hybrids (V1, V2), a trained student (V3) and a dynamic version that chooses its budget per question (V4). In a matched, three-seed test the labels bring V3 no measurable gain. V4's dynamic budget beats fixed budgets and a shared-cutoff rule, mostly by adapting to the task.
 \end{itemize}
 Plans for the tests in \S\ref{sec:joint}--\ref{sec:group} and for the final compression test were written down before the corresponding answers were collected. We mark every analysis that was added afterwards. Code, labels and saved answers will be released upon publication.
 
 \section{Related Work}
 
-\paragraph{Erasure and its limits.} Perturbation methods score inputs by how predictions change when parts are removed \citep{li2016understanding,ribeiro2016why}, and leave-one-out scores are now approximated efficiently for LLM contexts \citep{liu2024attribot}. Input reduction shows that what remains after many model-preserving deletions can be meaningless to people \citep{feng-etal-2018-pathologies}. Sufficient input subsets \citep{carter2019what} and ERASER's comprehensiveness and sufficiency \citep{deyoung-etal-2020-eraser} separate ``removing this hurts'' from ``keeping this is enough'', and interaction attribution assigns credit to groups of features \citep{tsang2020how}. That features interact is therefore not new. What is missing is how often it defeats verified single deletions in LLM prompts, by how much, and where.
+\paragraph{Erasure and its limits.} Perturbation methods score inputs by how predictions change when parts are removed \citep{li2016understanding,ribeiro2016why}, and leave-one-out scores are now approximated efficiently for LLM contexts \citep{liu2024attribot}. Input reduction shows that what remains after many model-preserving deletions can be meaningless to people \citep{feng-etal-2018-pathologies}. Sufficient input subsets \citep{carter2019what} and ERASER's comprehensiveness and sufficiency \citep{deyoung-etal-2020-eraser} separate ``removing this hurts'' from ``keeping this is enough'', and interaction attribution assigns credit to groups of features \citep{tsang2020how}. SPEX \citep{kang2025spex} and ProxySPEX \citep{butler2025proxyspex} scale this to LLM prompts, including the sentences of HotpotQA, and mask the most influential features together. FrugalPrompt \citep{raiyan2025frugalprompt} bounds the harm of deleting $q$ tokens by their single scores plus an interaction term that grows with $q^2$, but does not estimate that term. That features interact is therefore not new. What is missing is a direct count: how often do deletions fail together that the same reader has passed one at a time, compared with repeated calls and with random text?
 
 \paragraph{Minimizing inputs by testing.} Delta debugging \citep{zeller2002simplifying} and QuickXplain \citep{junker2004quickxplain} find small sets that preserve a tested property. \citet{alfageeh2026how} minimize few-shot prompts this way and study whether one model's minimized prompts work for others. Our group check (\S\ref{sec:group}) is an instance of this idea, not a new algorithm; we use it to test transfer against restoring random spans.
 
-\paragraph{Prompt compression.} Extractive methods drop low-information tokens \citep{li-etal-2023-compressing,jiang-etal-2023-llmlingua,jiang-etal-2024-longllmlingua}, learn token retention from a strong LLM's compressions \citep{pan-etal-2024-llmlingua}, rank tokens by attribution \citep{raiyan2025frugalprompt}, or select sentences with reinforcement and supervised learning \citep{tungsununtham2026effcomp}. Others compress into soft tokens or summaries \citep{mu2023learning,chevalier-etal-2023-adapting,ge2024incontext,xu2024recomp}, and \citet{zhao2026flexcomp} choose a soft-token budget per input. \citet{johnson2026compression} finds that effects of compression depend strongly on the benchmark. V4 shares the per-input budget but deletes words and works with any reader. We study extractive compression of the question and ask what single-deletion evidence can and cannot support.
+\paragraph{Prompt compression.} Extractive methods drop low-information tokens \citep{li-etal-2023-compressing,jiang-etal-2023-llmlingua,jiang-etal-2024-longllmlingua}, learn token retention from a strong LLM's compressions \citep{pan-etal-2024-llmlingua}, rank tokens by attribution \citep{raiyan2025frugalprompt}, or select sentences with reinforcement and supervised learning \citep{tungsununtham2026effcomp}. Others compress into soft tokens or summaries \citep{mu2023learning,chevalier-etal-2023-adapting,ge2024incontext,xu2024recomp}, and \citet{zhao2026flexcomp} choose a soft-token budget per input. \citet{johnson2026compression} finds that effects of compression depend strongly on the benchmark. LLMLingua-2 (their Appendix L) and Adaptive QuerySelect \citep{nagle2024fundamental} let the rate vary by applying one probability cutoff to all prompts; we compare V4 with this rule (\S\ref{sec:dynamic}). We study extractive compression of the question and ask what single-deletion evidence can and cannot support.
 
 \paragraph{Label variation.} Disagreement between annotators can be signal rather than noise, which motivates soft targets \citep{uma2021learning,plank-2022-problem}. We treat model readers the same way: criticality is a share of readers, not a fixed property of a span.
 
@@ -73,7 +74,7 @@ Plans for the tests in \S\ref{sec:joint}--\ref{sec:group} and for the final comp
 \subsection{Labels}
 The question pool has 1,000 items: 200 from GSM8K \citep{cobbe2021training}, 200 from GSM-IC \citep{shi2023large} and 100 from each of six BIG-Bench Hard (BBH) tasks \citep{suzgun-etal-2023-challenging}: date understanding, formal fallacies, logical deduction, navigation, object counting and shuffled-object tracking. Variants of one problem form a \emph{family} (848 in total), and families are never divided between training and evaluation. Candidate spans are numbers, entities, negations, comparisons, action verbs and inserted distractors found with spaCy \citep{honnibal2020spacy}, plus random 1--3-token controls.
 
-Three readers label the spans: \texttt{qwen3.7-max}, \texttt{glm-5.3-flash} and \texttt{gpt-oss-120b}. For a question $x$ with gold answer $a$ and span $s$, let $x^{\setminus s}$ be the question with $s$ replaced by \texttt{[MASKED]}, and $E_{x,s}$ the readers that answer $x$ correctly. The criticality of $s$ is
+Three readers label the spans: \texttt{qwen3.7-max}, \texttt{glm-5.3-flash} and \texttt{gpt-oss-120b}. We call the first Qwen-Max; ``Qwen'' alone always means the smaller reader of \S\ref{sec:joint}. For a question $x$ with gold answer $a$ and span $s$, let $x^{\setminus s}$ be the question with $s$ replaced by \texttt{[MASKED]}, and $E_{x,s}$ the readers that answer $x$ correctly. The criticality of $s$ is
 \begin{equation}
 y_{x,s} = \frac{1}{|E_{x,s}|}\sum_{m \in E_{x,s}} \Big(1 - \mathrm{correct}\big(m(x^{\setminus s}),\, a\big)\Big).
 \end{equation}
@@ -161,10 +162,10 @@ The evaluation readers are Qwen (\texttt{qwen-3.8-\allowbreak 27b-fp8}), DeepSee
 \item It answers with each candidate deleted alone. Only spans that pass are \emph{safe} for this reader (11.6--11.8 per question on average).
 \item It answers with sets of safe spans deleted: up to three random sets each of size 2, 4 and 8, and the set of all safe spans.
 \end{enumerate}
-Every member of a set has thus already passed for that reader. If spans did not interact, sets would fail only as often as a passed span fails when asked again. We also delete random word-aligned text with the same piece lengths and total amount as the all-safe set. For Qwen this control was planned after a small pilot and before it was run; the tests on the two new readers were planned as a replication. We set one criterion for the replication: the effect \emph{holds} for a reader if the whole 95\% interval of the all-safe failure rate lies above the repeat-call rate.
+Every member of a set has thus already passed for that reader. If spans did not interact, sets would fail only as often as a passed span fails when asked again. We also delete random word-aligned text with the same piece lengths and total amount as the all-safe set. For Qwen this control was planned after a small pilot and before it was run; the tests on the two new readers were planned as a replication. We set one criterion for the replication: the effect \emph{holds} for a reader if the whole 95\% interval of the all-safe failure rate lies above the repeat-call rate. This turned out to be easy to meet, since no repeated call failed and about four failures in 149 would have been enough. We therefore give more weight to the stricter bound below.
 
 \subsection{Results}
-\paragraph{Verified spans fail together.} Deleting all safe spans breaks 26.8\%, 18.9\% and 26.4\% of answers (Table~\ref{tab:joint}). None of the 445 repeated single deletions failed, so the effect holds for all three. It is not limited to a few odd questions: of the 145 questions with an all-safe set for every reader, 58 break for at least one reader and 14 for all three.
+\paragraph{Verified spans fail together.} Deleting all safe spans breaks 26.8\%, 18.9\% and 26.4\% of answers (Table~\ref{tab:joint}). Could this be many small, independent risks adding up? Zero failures in 445 repeats, pooled over readers, allow a failure rate of at most 0.7\% per deletion (one-sided 95\% bound). Over the 11.8 safe spans of an average question, independent risks of that size would break at most 7.6\% of answers, below the lower end of all three intervals (12.8\% or more). We added this bound after the results; by the preset criterion the effect also holds for all three readers. It is not limited to a few odd questions: of the 145 questions with an all-safe set for every reader, 58 break for at least one reader and 14 for all three.
 
 \paragraph{Single checks still carry information.} Random text of the same amount breaks about half the answers, 20.8 to 32.7 points more. One-at-a-time checking is a useful filter that falls well short of a guarantee.
 
@@ -203,7 +204,7 @@ Our questions are short (median 55 words), so nearly every sentence matters. To 
 
 Deleting \emph{half the prompt} now breaks 10.0\% (DeepSeek) and 8.6\% (Gemma) of answers, against 32.3\% and 42.0\% for random sentences (Table~\ref{tab:joint}). By our preset rule the effect holds for DeepSeek, whose interval starts at 5.0\% against a repeat-call rate of 3.0\%, but not for Gemma. The DeepSeek result does not survive a closer look. Several of its ten failures are correct answers in different words, and a check added for this reason, which accepts an answer that contains the gold answer or is contained in it, lowers the rate to 5.0\% \ci{1.0}{10.0} (Gemma 6.9\% \ci{1.7}{13.8}). Exact match, conversely, raises Gemma's rate to 17.1\% \ci{7.3}{29.3} on the 41 questions it can score. We conclude that joint failures are much rarer on long prompts and that we cannot separate them reliably from noise.
 
-The contrast fits a simple reading: when most text is irrelevant, spans that look safe usually \emph{are} irrelevant, whereas in a dense prompt they often look safe only because other text covers for them. Our design does not prove this, since the two settings also differ in task and in the size of the deleted unit.
+The contrast fits a simple reading: when most text is irrelevant, spans that look safe usually \emph{are} irrelevant, whereas in a dense prompt they may look safe only as long as the rest is intact. Our design does not prove this, since the two settings also differ in task and in the size of the deleted unit.
 
 \section{Does a Group Check Help? (RQ2)}
 \label{sec:group}
@@ -255,33 +256,12 @@ We take every all-safe prompt that broke for DeepSeek (28) or Gemma (39). The sa
 
 The repair is small and cheap. One restored span suffices for 41 of 67 prompts, after about six extra checks on average. It also transfers in part: the other reader's failures fall from 70.1\% to 37.3\% (Table~\ref{tab:group}), and from 26.7\% to 19.2\% over all 292 prompts, including those that never broke (difference 7.5 points, \ci{3.4}{11.7}). However, restoring random spans already lowers failures to 50.2\%. The remaining advantage of the check, 12.9 points \ci{$-$0.5}{25.6}, misses our criterion of an interval above zero. With 67 prompts, only an effect of about 20 points could be detected reliably. We therefore cannot say that \emph{which} spans are restored matters for a new reader, only that restoring some does. Lenient grading and excluding questions with damaged options lead to the same conclusion (Appendix~\ref{app:group}).
 
-\begin{table}[t]
-\centering
-\small
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{lrrr}
-\toprule
-Kind of span & Deleted & Restored & Rate (\%) \\
-\midrule
-Negation & 11 & 5 & 45.5 \\
-Part of an answer option & 97 & 21 & 21.6 \\
-Number & 114 & 15 & 13.2 \\
-Name & 234 & 27 & 11.5 \\
-Other & 449 & 45 & 10.0 \\
-\midrule
-All & 905 & 113 & 12.5 \\
-\bottomrule
-\end{tabular}
-\caption{Which safe spans the group check had to restore in the 67 broken prompts. Kinds are assigned by simple patterns. Added after the results.}
-\label{tab:kinds}
-\end{table}
-
-\paragraph{What has to come back?} No kind of span explains the failures (Table~\ref{tab:kinds}). Negations are restored most often, although each had passed alone, but there are only 11 of them. Typical repairs restore a negation (``neither''), a player's name in a tracking puzzle, a step count (``7 steps'') or an answer option (``No''). Two in five restored spans are ordinary words such as ``swap'', ``return'' or ``cost''. Protecting numbers, names and negations would therefore have missed many of the needed spans.
+\paragraph{What has to come back?} No kind of span explains the failures (Appendix~\ref{app:group}). Two in five restored spans are ordinary words such as ``swap'' or ``cost'', so protecting numbers, names and negations would have missed many of them.
 
 \section{Compressors Built on Criticality (RQ3, RQ4)}
 \label{sec:compress}
 
-Single-span criticality can also drive a compressor. We built four versions, each a response to what the previous one showed (Table~\ref{tab:versions}).
+Single-span criticality can also drive a compressor. We built four versions (Table~\ref{tab:versions}). V1 to V3 came before the joint-deletion test, V4 after it.
 
 \subsection{The four versions}
 
@@ -333,9 +313,9 @@ Random & 21.3 & 36.9 & 17.5 & 42.5 & 16.9 & 32.5 \\
 \label{tab:baselines}
 \end{table}
 
-V2 clearly beats LLMLingua and random deletion (Table~\ref{tab:baselines}), but LLMLingua-2 wins in every column. The reason is not that V2 loses critical spans. At .50 it keeps \emph{more} of them than LLMLingua-2 (79.5\% vs.\ 70.3--71.1\%) and still answers 16 to 23 points fewer questions. Correcting the labels did not help either. With the same selection code and Qwen, V1's and V2's scorers give 42.1\% and 41.2\% at .50 (738 questions) and 71.4\% and 72.0\% at .75 (739), and both intervals include zero. Even the scorer's own share is unclear: V2 beats its no-scorer version by 5.6 points at .50 with GPT-OSS \ci{$-$0.7}{11.7} and with Qwen \ci{$-$0.7}{12.1}. Keeping the spans that matter one at a time is not enough.
+V2 clearly beats LLMLingua and random deletion (Table~\ref{tab:baselines}), but LLMLingua-2 wins in every column. This is the puzzle from the introduction: at .50, V2 keeps \emph{more} critical spans and still answers 16 to 23 points fewer questions. Correcting the labels did not help either. With the same selection code and Qwen, V1's and V2's scorers give 42.1\% and 41.2\% at .50 (738 questions) and 71.4\% and 72.0\% at .75 (739), and both intervals include zero. Even the scorer's own share is unclear: V2 beats its no-scorer version by 5.6 points at .50 with GPT-OSS \ci{$-$0.7}{11.7} and with Qwen \ci{$-$0.7}{12.1}. Keeping the spans that matter one at a time is not enough.
 
-\subsection{V3: a better compressor, but not because of the labels}
+\subsection{V3: better than V2, but not because of the labels}
 
 \begin{table}[t]
 \centering
@@ -367,67 +347,48 @@ LLMLingua-2 + our & .50 & 50.2 & 66.0 & 70.0 \\
 \label{tab:final}
 \end{table}
 
-On an earlier 64-question test, V3 beats V2 by 15.6 points at .50 with Qwen \ci{1.6}{29.7}. It was also the fastest in a small benchmark (eight questions, T4 GPU): a median of 11.3\,ms per question, against 47.9\,ms for V2 and 110.0\,ms for LLMLingua-2. On the 600-question test (Table~\ref{tab:final}), V3 reaches 94.2\% at .75, 3.0 points above LLMLingua-2 \ci{0.5}{5.5} while keeping slightly more text (74.4\% vs.\ 72.7\%). At .50 it trails by 12.5 points \ci{8.0}{17.0}.
+On an earlier 64-question test, V3 beats V2 by 15.6 points at .50 with Qwen \ci{1.6}{29.7}. It was also the fastest in a small benchmark (eight questions, T4 GPU): a median of 11.3\,ms per question, against 47.9\,ms for V2 and 110.0\,ms for LLMLingua-2. V4 also runs on the fly, without calling a reader: on a laptop CPU, choosing the budget raises the median from 33.4 to 37.9\,ms. On the 600-question test (Table~\ref{tab:final}), V3 ties with LLMLingua-2 at .75 once both keep the same amount of text ($+0.2$ \ci{$-$2.3}{2.7}), and trails it by 18.3 points at .50 \ci{14.1}{22.5}.
 
-\begin{table}[t]
-\centering
-\small
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{llrl}
-\toprule
-Budget & Reader & Questions & \cf{} $-$ \TO{} (points) \\
-\midrule
-\multicolumn{4}{l}{\emph{Main tests, mean of three seeds}} \\
-.50 & Qwen & 600 & $+0.6$ \ci{$-$0.8}{2.0} \\
-.75 & DeepSeek & 600 & $-0.1$ \ci{$-$0.8}{0.7} \\
-\midrule
-\multicolumn{4}{l}{\emph{Earlier test, one seed}} \\
-.50 & Qwen & 64 & $+4.7$ \ci{$-$4.7}{15.6} \\
-.75 & Qwen & 64 & $+3.1$ \ci{0.0}{7.8} \\
-.50 & Nemotron & 64 & $-1.6$ \ci{$-$7.8}{3.1} \\
-.75 & Nemotron & 64 & $+9.4$ \ci{3.1}{17.2} \\
-\bottomrule
-\end{tabular}
-\caption{What the criticality labels add to V3. The .75 test on 600 questions was added because the small earlier test had favored the labels there.}
-\label{tab:labels}
-\end{table}
-
-We see no sign that our labels contribute to this. Adding them changes accuracy by $+0.6$ points at .50 and $-0.1$ at .75 (Table~\ref{tab:labels}), and both intervals exclude gains above 2 points. The 64-question test had looked promising, most of all with a reader examined afterwards. That promise does not hold up with 600 questions and three seeds, though the readers differ too. One of six seed-level comparisons is positive on its own ($+2.7$ at .50, \ci{0.3}{5.2}), a reminder that a single seed can mislead.
+We found no measurable gain from our labels. Adding them changes accuracy by $+0.6$ points \ci{$-$0.8}{2.0} at .50 with Qwen and $-0.1$ \ci{$-$0.8}{0.7} at .75 with DeepSeek (three seeds, 600 questions; Table~\ref{tab:labels}). These intervals cover the choice of questions, not of training seeds. With only three seeds the latter is wide: a $t$-interval over seeds spans $-4.0$ to 5.1 points at .50 and $-1.8$ to 1.6 at .75. We also tried only one loss weight. A small benefit is therefore possible, but the promise of the earlier 64-question test did not hold up.
 
 \subsection{V4: choosing the budget per question (RQ4)}
 \label{sec:dynamic}
 
-\paragraph{The dynamic budget helps.} At equal average cost, V4 gains 9.0 points \ci{5.0}{12.7} over fixed-budget V3 at .50, our main planned comparison, and 4.8 \ci{1.7}{7.8} at .60. For the .50 target it gives 215 questions a budget of .40, 122 of .50, 239 of .60 and 24 of .75. The gains are uneven across tasks. Object counting rises from 30.6\% to 87.1\% and object tracking from 56.5\% to 90.3\%, while navigation falls from 66.1\% to 56.5\% (Table~\ref{tab:tasks}).
+\paragraph{The dynamic budget helps.} At equal average cost, V4 gains 9.0 points \ci{5.0}{12.7} over fixed-budget V3 at .50, our main planned comparison, and 4.8 \ci{1.7}{7.8} at .60. The gains are uneven across tasks. Object counting rises from 30.6\% to 87.1\% and object tracking from 56.5\% to 90.3\%, while navigation falls from 66.1\% to 56.5\% (Table~\ref{tab:tasks}). Counting and tracking supply 56 of the 72 net extra correct answers at .50. Without these two tasks the gains are 4.4 \ci{0.4}{8.8} and 4.7 points \ci{1.4}{8.1}.
 
 \paragraph{It also works on another compressor.} Applied to LLMLingua-2 with a refitted model, the same recipe gives the highest accuracy in Table~\ref{tab:final} at both targets. It gains 3.3 points \ci{0.8}{5.7} at .60; at .50 the gain of 2.0 is not clear \ci{$-$1.0}{5.3}. We planned this check after the final test.
 
-\paragraph{Much of the gain is knowing the task.} A rule that sees only the question type, tried afterwards, gains 7.5 and 6.5 points over fixed V3. V4's advantage over that rule is not clear ($+1.5$ \ci{$-$3.1}{6.1} and $-1.6$ \ci{$-$5.5}{2.4}). On LLMLingua-2 at .50 the rule is even better than our model, by 3.8 points \ci{0.0}{7.7}. Within question types, V4 still gains 3.8 \ci{0.5}{7.1} and 4.3 points \ci{1.7}{6.9} over fixed budgets, so its features carry some information about individual questions. The criticality head again adds nothing measurable: its four features contribute $-0.5$ points \ci{$-$3.1}{2.0} at .50.
+\paragraph{It beats a shared cutoff.} LLMLingua-2's own way to vary the budget keeps every token above one cutoff shared by all questions. We set this cutoff on the same development questions and take the nearest of our four budgets, because only those have answers. With V3's scores the rule does not beat fixed budgets ($-1.9$ \ci{$-$5.2}{1.4} at .50, $-2.3$ \ci{$-$4.6}{0.0} at .60), and V4 leads it by 10.9 \ci{6.6}{15.1} and 7.1 points \ci{3.6}{10.6}. With LLMLingua-2's scores our model's lead is not clear ($+1.6$ \ci{$-$2.8}{6.0} and $+1.8$ \ci{$-$1.1}{4.6}). We added this baseline after the results.
 
-\paragraph{Grading changes one comparison.} Under strict grading, LLMLingua-2 beats V4 by 8.4 points \ci{4.3}{12.7} at .50 and 4.7 \ci{0.7}{8.7} at .60. Part of this gap is an artifact: V3 and V4 often delete option labels such as ``(A)'', the reader then answers in words, and the strict grader rejects the answer. Under lenient grading the gaps are 3.0 \ci{$-$0.8}{6.9} and $-2.1$ \ci{$-$5.5}{1.3}. The conclusions about criticality labels do not depend on the grader.
+\paragraph{Much of the gain is knowing the task.} A rule that sees only the question type, tried afterwards, gains 7.5 and 6.5 points over fixed V3. V4's advantage over that rule is not clear ($+1.5$ \ci{$-$3.1}{6.1} and $-1.6$ \ci{$-$5.5}{2.4}). On LLMLingua-2 at .50 the rule is even better than our model, by 3.8 points \ci{0.0}{7.7}. Within question types, V4 still gains 3.8 \ci{0.5}{7.1} and 4.3 points \ci{1.7}{6.9} over fixed budgets, so its features carry some information about individual questions. Still, a per-task budget is a baseline that future dynamic compressors should report. The criticality head again adds nothing measurable: its four features contribute $-0.5$ points \ci{$-$3.1}{2.0} at .50.
+
+\paragraph{Grading changes one comparison.} Under strict grading, LLMLingua-2 beats V4 by 8.4 points \ci{4.3}{12.7} at .50 and 4.7 \ci{0.7}{8.7} at .60. Part of this gap is an artifact: V3 and V4 often delete option labels such as ``(A)'', the reader then answers in words, and the strict grader rejects the answer. On logical deduction at .50, V3 scores 0.0\% under strict but 75.8\% under lenient grading. Under lenient grading the gaps are 3.0 \ci{$-$0.8}{6.9} and $-2.1$ \ci{$-$5.5}{1.3}. The conclusions about criticality labels do not depend on the grader.
+
+\paragraph{Shorter questions, longer answers.} With V4 at .50, Qwen reads 37 fewer tokens per question but writes 272 more \ci{225}{324}. LLMLingua-2 at .50 shows the same pattern, with 367 more \ci{308}{435} (Table~\ref{tab:tokens}). Wrong answers explain only part of this: when the full and the V4 question are both answered correctly, the output still grows by a median of 37 tokens. The increase is small only at .75 (44 tokens for V3). Our questions average 154 input tokens including the instruction, so there is little to save; long prompts may differ. This analysis was added after the results.
 
 \section{Discussion}
 
 \paragraph{What single-span evidence supports.} Three results point the same way. Verified deletions fail together on dense prompts, V2 keeps more critical spans than LLMLingua-2 but is less accurate, and training on criticality adds nothing measurable to V3. Single-span criticality answers ``does removing this, and only this, change the outcome?'' A compressor needs to know whether what \emph{remains} is enough. The first can filter candidates, as the gap to random text shows, but it cannot certify the result. Our data do not show that interactions are the \emph{reason} the labels fail as training signal. Other explanations remain, such as label noise or a teacher that already encodes the same information.
 
-\paragraph{How much to delete matters more than our labels.} V4 improves on V3 without changing which words go first. Joint failures become more common as more is deleted, so spending the same budget unevenly across questions is a natural response. Most of the gain comes from differences between tasks, which suggests that a simple per-task budget is a baseline that future dynamic compressors should report.
+\paragraph{Why do safe spans fail together?} Two explanations fit our data. Spans may be redundant, like the two phrases in the cake example, so that losing one is harmless and losing both is not. Or each deletion may do a little damage that shows only once enough has built up. Low failure rates for pairs do not settle this: 11.8 spans form about 64 pairs, so even a .5\% risk per pair, if independent, would add up to about 27\%. Restating a deleted fact elsewhere, or finding the smallest failing sets, could separate the two.
 
-\paragraph{Practical advice.} When a short prompt is compressed on the basis of one-at-a-time tests or attributions, test the final prompt as a whole. The risk grows with the number of deletions, and a repair usually needs only a few restored spans. A repair found with one model reduces but does not remove failures on another, so it should be tested on the model that will use it. For long prompts with much irrelevant text, one-at-a-time checks came close to safe in our test.
+\paragraph{Practical advice.} When a short prompt is compressed on the basis of one-at-a-time tests or attributions, test the final prompt as a whole. The risk grows with the number of deletions. A repair usually needs only a few restored spans, but one found with one model does not remove all failures on another.
 
-\paragraph{Evaluation advice.} Deleting text can damage the answer format as well as the content. Compression studies on multiple-choice data should report how unlabeled answers are graded, because this choice alone moved one of our comparisons from a clear loss to a tie.
+\paragraph{Evaluation advice.} Deleting text can damage the answer format as well as the content. Compression studies on multiple-choice data should report how unlabeled answers are graded, because this choice alone moved one of our comparisons from a clear loss to a tie. They should also report output tokens, since savings on the input can be lost there.
 
 \section{Conclusion}
 
-Spans that a model can do without one at a time are often needed together. On short reasoning questions, deleting only individually verified spans broke about one answer in five to one in four across three readers, while on long prompts we found no reliable effect. Criticality labels built from single deletions vary by span type, task and reader. They are easy to predict and useful as a filter, but they did not improve a trained compressor. A budget chosen per question did, mostly by adapting to the task. Methods that aim to preserve answers should be judged, and ideally trained, on whole sets of deletions.
+Spans that a model can do without one at a time are often needed together. On short reasoning questions, deleting only individually verified spans broke about one answer in five to one in four across three readers, while on long prompts we found no reliable effect. Criticality labels built from single deletions vary by span type, task and reader. They are easy to predict and useful as a filter, but they brought no measurable gain to a trained compressor. A budget chosen per question did, mostly by adapting to the task. Methods that aim to preserve answers should be judged, and ideally trained, on whole sets of deletions.
 
 \section*{Limitations}
 
-The joint-deletion test covers 150 short English questions from seven benchmark tasks, and its candidates were pre-filtered by labels, so the rates do not describe arbitrary spans. Short and long prompts differ in task, density, unit of deletion and grading, so density is a plausible explanation rather than a demonstrated one. Gemma's long-prompt run has 58 questions instead of the planned 100, and a planned comparison of compressors with a second reader on the 600 questions was not run for lack of budget; that comparison rests on Qwen alone. The group check has limited power and missed its criterion. Our bisection assumes that restoring more text never hurts.
+The effect is clearest on short prompts, where compression saves least, and our compressors were not tested on long ones. The joint-deletion test covers 150 short English questions from seven benchmark tasks, and its candidates were pre-filtered by labels, so the rates do not describe arbitrary spans. Short and long prompts differ in task, density, unit of deletion and grading, so density is a plausible explanation rather than a demonstrated one. Gemma's long-prompt run has 58 questions instead of the planned 100, and a planned comparison of compressors with a second reader on the 600 questions was not run for lack of budget; that comparison rests on Qwen alone. The group check has limited power and missed its criterion. Our bisection assumes that restoring more text never hurts.
 
-The labels come from three models that differ in ability as well as in reading, which we cannot separate, and Qwen models appear both as labeler and as evaluator. The label export was filtered by consensus before we recovered it, so its original coverage is unknown. Several analyses were added after results were seen: the split by number of spans, the option check, the question-type rule, the kinds of restored spans, both lenient graders and the contained-answer check. We label them as such and give them less weight. All readers were hosted models, and new calls may not reproduce saved answers exactly.
+The labels come from three models that differ in ability as well as in reading, which we cannot separate, and labelers and evaluators overlap: Qwen-Max and Qwen share a family, and GPT-OSS is both a labeler and a reader in Table~\ref{tab:baselines}. The label export was filtered by consensus before we recovered it, so its original coverage is unknown. Several analyses were added after results were seen: the split by number of spans, the option check, the question-type rule, the kinds of restored spans, the bound on independent risks, the shared-cutoff rule, the output lengths, both lenient graders and the contained-answer check. We label them as such and give them less weight. All readers were hosted models, and new calls may not reproduce saved answers exactly.
 
 \section*{Ethical Considerations}
 
-All data are public benchmarks without personal information, and labels come from models rather than people. Compression can silently remove information that a system needs. Our results argue against treating single-span scores as evidence that a compressed prompt is safe. Hosted model calls cost roughly INR 1,400 for the labels and early experiments and at most about INR 4,500, by our own conservative counter, for the rest.
+All data are public benchmarks without personal information, and labels come from models rather than people. Compression can silently remove information that a system needs. Our results argue against treating single-span scores as evidence that a compressed prompt is safe. Hosted model calls cost roughly US\$15 for the labels and early experiments and at most about US\$50, by our own conservative counter, for the rest.
 
 \bibliography{references}
 
@@ -464,17 +425,17 @@ The export has 38,603 reader--span observations, of which 37,979 are eligible an
 \begin{table}[h]
 \centering
 \small
-\setlength{\tabcolsep}{4pt}
+\setlength{\tabcolsep}{3pt}
 \begin{tabular}{lrrrr}
 \toprule
 Pair & Spans & Agree & Pos.\ agree & $\kappa$ \\
 \midrule
 GLM / GPT-OSS & 10,765 & 82.2 & 59.8 & .487 \\
-GLM / Qwen & 9,907 & 84.5 & 68.0 & .578 \\
-GPT-OSS / Qwen & 12,868 & 85.0 & 62.2 & .530 \\
+GLM / Q-Max & 9,907 & 84.5 & 68.0 & .578 \\
+GPT-OSS / Q-Max & 12,868 & 85.0 & 62.2 & .530 \\
 \bottomrule
 \end{tabular}
-\caption{Agreement between labeling readers (\%). Positive agreement is $2n_{11}/(2n_{11}+n_{10}+n_{01})$.}
+\caption{Agreement between labeling readers (\%); Q-Max is Qwen-Max. Positive agreement is $2n_{11}/(2n_{11}+n_{10}+n_{01})$.}
 \label{tab:agreement}
 \end{table}
 
@@ -509,6 +470,29 @@ Category prior & .752 & .357 & .000 & .100 \\
 
 The search asks whether restoring the first half of a fixed random order of spans is enough and halves the interval until one needed span is found. It keeps that span and repeats until the kept spans alone are enough. Repairs restore one span in 41 cases, two in 15, three in 6 and more in 5. Repaired prompts still delete slightly \emph{more} text than the random controls (23.7\% vs.\ 22.3\%), so their lower failure rate is not due to milder compression. With lenient grading, failure rates are 65.7\% (broken), 43.3\% (random) and 31.3\% (repaired), and the main difference is 11.9 points \ci{$-$2.1}{24.9}. On the 26 prompts with undamaged options it is 21.8 \ci{$-$1.2}{43.1}. We added no prompts after seeing these results.
 
+\begin{table}[h]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrr}
+\toprule
+Kind of span & Deleted & Restored & Rate (\%) \\
+\midrule
+Negation & 11 & 5 & 45.5 \\
+Part of an answer option & 97 & 21 & 21.6 \\
+Number & 114 & 15 & 13.2 \\
+Name & 234 & 27 & 11.5 \\
+Other & 449 & 45 & 10.0 \\
+\midrule
+All & 905 & 113 & 12.5 \\
+\bottomrule
+\end{tabular}
+\caption{Which safe spans the group check had to restore in the 67 broken prompts. Kinds are assigned by simple patterns. Added after the results.}
+\label{tab:kinds}
+\end{table}
+
+\paragraph{What has to come back?} No kind of span explains the failures (Table~\ref{tab:kinds}). Negations are restored most often, although each had passed alone, but there are only 11 of them. Typical repairs restore a negation (``neither''), a player's name in a tracking puzzle, a step count (``7 steps'') or an answer option (``No''). The rest are mostly ordinary words such as ``swap'', ``return'' or ``cost''.
+
 \section{More Compressor Results}
 \label{app:baselines}
 
@@ -532,7 +516,57 @@ LLMLingua-2 & \textbf{31} & 53 & \textbf{29} & 48 \\
 \label{tab:sixtyfour}
 \end{table}
 
+\begin{table}[h]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrrrlr}
+\toprule
+Method & Target & In & Out & Extra out & Sec. \\
+\midrule
+Full question & -- & 154 & 329 & -- & 1.4 \\
+\midrule
+V3 & .40 & 108 & 765 & +436 \ci{378}{498} & 2.4 \\
+ & .50 & 116 & 776 & +447 \ci{373}{526} & 2.1 \\
+ & .60 & 124 & 623 & +294 \ci{244}{350} & 1.8 \\
+ & .75 & 135 & 374 & +44 \ci{29}{62} & 1.4 \\
+\midrule
+V4 & .50 & 117 & 601 & +272 \ci{225}{324} & 1.7 \\
+ & .60 & 123 & 509 & +180 \ci{142}{227} & 1.6 \\
+\midrule
+LLMLingua-2 & .50 & 113 & 696 & +367 \ci{308}{435} & 1.9 \\
+ & .60 & 120 & 588 & +259 \ci{212}{308} & 1.7 \\
+ & .75 & 133 & 415 & +86 \ci{64}{110} & 1.5 \\
+\bottomrule
+\end{tabular}
+\caption{Mean tokens Qwen reads (\emph{In}, with the instruction) and writes (\emph{Out}, with its reasoning) on the 600 questions. \emph{Extra out}: difference from the full question. \emph{Sec.}: median time of the API call, a rough guide because the model is hosted.}
+\label{tab:tokens}
+\end{table}
+
 \paragraph{By task.} Table~\ref{tab:tasks} gives the final test by task.
+
+\begin{table}[h]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llrl}
+\toprule
+Budget & Reader & Questions & \cf{} $-$ \TO{} (points) \\
+\midrule
+\multicolumn{4}{l}{\emph{Main tests, mean of three seeds}} \\
+.50 & Qwen & 600 & $+0.6$ \ci{$-$0.8}{2.0} \\
+.75 & DeepSeek & 600 & $-0.1$ \ci{$-$0.8}{0.7} \\
+\midrule
+\multicolumn{4}{l}{\emph{Earlier test, one seed}} \\
+.50 & Qwen & 64 & $+4.7$ \ci{$-$4.7}{15.6} \\
+.75 & Qwen & 64 & $+3.1$ \ci{0.0}{7.8} \\
+.50 & Nemotron & 64 & $-1.6$ \ci{$-$7.8}{3.1} \\
+.75 & Nemotron & 64 & $+9.4$ \ci{3.1}{17.2} \\
+\bottomrule
+\end{tabular}
+\caption{What the criticality labels add to V3. The .75 test on 600 questions was added because the small earlier test had favored the labels there.}
+\label{tab:labels}
+\end{table}
 
 \paragraph{Earlier test of V3.} Table~\ref{tab:sixtyfour} gives the 64-question test that first compared V2, V3 and LLMLingua-2: one question from each of 64 families, one training seed. With Nemotron at .75, V3 leads LLMLingua-2 by 14.1 points \ci{3.1}{25.0}, an analysis added afterwards; with Qwen the difference is 3.1 \ci{$-$6.3}{12.5}.
 
@@ -540,7 +574,7 @@ LLMLingua-2 & \textbf{31} & 53 & \textbf{29} & 48 \\
 
 \paragraph{Repeated runs.} Two runs over 731 identical prompts agree on correctness in 99.3\% of cases, so very small differences between runs can be noise.
 
-\paragraph{Speed.} The benchmark in \S\ref{sec:compress} repeats each question twice after warm-up and excludes loading and answering. V3 (\TO) takes 11.9\,ms. On a CPU with four threads, V2 needs a median of 90.2\,ms over 160 questions, of which 43.6\,ms is DistilGPT2.
+\paragraph{Speed.} The benchmark in \S\ref{sec:compress} repeats each question twice after warm-up and excludes loading and answering. V3 (\TO) takes 11.9\,ms. On a CPU with four threads, V2 needs a median of 90.2\,ms over 160 questions, of which 43.6\,ms is DistilGPT2. The V3 and V4 times on a laptop CPU also use four threads, with 100 test questions and three repeats; the two CPUs differ, so these times cannot be compared with V2's.
 
 \paragraph{Regrading.} The 160-question table uses strict grading. Raw answers are available for Nemotron (\texttt{nemotron-3.5-super-vl-\allowbreak 120b-a12b}), so we could regrade them leniently: LLMLingua-2 still leads V2 by 58.8\% to 43.1\% at .50.
 
@@ -551,7 +585,7 @@ LLMLingua-2 & \textbf{31} & 53 & \textbf{29} & 48 \\
 
 \paragraph{Training.} V3 has 66.4M parameters and trains for four epochs with batch size 8, learning rate $3\times10^{-5}$, weight decay .01, dropout .1 and 10\% warm-up. Training and validation use 656 and 168 questions with 43,512 word targets and 11,953 span targets. Teacher targets are LLMLingua-2 outputs aligned to the question; ambiguous alignments are masked. Validation word loss selects the epoch. On development data, choosing single words gave 44 of 64 correct answers against 42 for whole spans, so V3 selects words. The three-seed comparison retrains both students with seeds 42, 43 and 44; Table~\ref{tab:final} uses the original V3 (\cf). Training takes about 81\,s (\cf) or 54\,s (\TO) on a T4 GPU. Questions beyond 512 subwords use overlapping windows.
 
-\paragraph{V4.} The features describe the question's length and digits, both heads' scores on deleted and kept words, and how much, how many pieces and which numbers, negations and last mentions a budget deletes. One price per token turns predicted success into a choice and is set on the development questions so that the average cost meets the target. The question-type rule uses the same recipe with only the task name and the budget.
+\paragraph{V4.} The features describe the question's length and digits, both heads' scores on deleted and kept words, and how much, how many pieces and which numbers, negations and last mentions a budget deletes. One price per token turns predicted success into a choice and is set on the development questions so that the average cost meets the target. For the .50 target it gives 215 questions a budget of .40, 122 of .50, 239 of .60 and 24 of .75. The question-type rule uses the same recipe with only the task name and the budget.
 
 \paragraph{The .75 label test.} The two students of a seed produce different text for 240, 251 and 243 of 600 questions. Only these were asked (1,468 prompts), since identical text gives a difference of zero. Under the two lenient graders the difference is $-0.2$ and $-0.1$ points.
 

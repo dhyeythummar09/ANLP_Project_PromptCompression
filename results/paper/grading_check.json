@@ -69,6 +69,49 @@
         0.055
       ]
     },
+    "fixed_minus_llmlingua2_same_cost@0.5": {
+      "difference": -0.18319052939175345,
+      "ci95": [
+        -0.22511647531975681,
+        -0.14072403434508937
+      ]
+    },
+    "fixed_minus_llmlingua2_same_cost@0.6": {
+      "difference": -0.1394065130951901,
+      "ci95": [
+        -0.17929282154169437,
+        -0.09929223262081602
+      ]
+    },
+    "fixed_minus_llmlingua2_same_cost@0.75": {
+      "difference": 0.002334670177332415,
+      "ci95": [
+        -0.0228497653548187,
+        0.026972545990336792
+      ]
+    },
+    "v4_minus_fixed_without_counting_tracking@0.5": {
+      "difference": 0.04448149089307136,
+      "ci95": [
+        0.003546273238479638,
+        0.08751391044545502
+      ]
+    },
+    "v4_net_extra_correct@0.5": {
+      "all": 72,
+      "counting_and_tracking": 56
+    },
+    "v4_minus_fixed_without_counting_tracking@0.6": {
+      "difference": 0.04692295249096574,
+      "ci95": [
+        0.013593489495122572,
+        0.08132856673850604
+      ]
+    },
+    "v4_net_extra_correct@0.6": {
+      "all": 29,
+      "counting_and_tracking": 12
+    },
     "labels_minus_teacher_only@0.5": {
       "difference": 0.005555555555555555,
       "ci95": [
@@ -168,6 +211,49 @@
         0.055
       ]
     },
+    "fixed_minus_llmlingua2_same_cost@0.5": {
+      "difference": -0.1865238627250868,
+      "ci95": [
+        -0.22809217312797994,
+        -0.143671442857801
+      ]
+    },
+    "fixed_minus_llmlingua2_same_cost@0.6": {
+      "difference": -0.12757475661640486,
+      "ci95": [
+        -0.16650556698246124,
+        -0.08864266865539387
+      ]
+    },
+    "fixed_minus_llmlingua2_same_cost@0.75": {
+      "difference": 0.004179025498843587,
+      "ci95": [
+        -0.020838910472140745,
+        0.02880340755723474
+      ]
+    },
+    "v4_minus_fixed_without_counting_tracking@0.5": {
+      "difference": 0.05918737324601253,
+      "ci95": [
+        0.016154953693628838,
+        0.10303671543118642
+      ]
+    },
+    "v4_net_extra_correct@0.5": {
+      "all": 79,
+      "counting_and_tracking": 56
+    },
+    "v4_minus_fixed_without_counting_tracking@0.6": {
+      "difference": 0.04811536385018702,
+      "ci95": [
+        0.01490400448750438,
+        0.08263723820525146
+      ]
+    },
+    "v4_net_extra_correct@0.6": {
+      "all": 29,
+      "counting_and_tracking": 12
+    },
     "labels_minus_teacher_only@0.5": {
       "difference": 0.005,
       "ci95": [
@@ -266,6 +352,49 @@
         0.005,
         0.055
       ]
+    },
+    "fixed_minus_llmlingua2_same_cost@0.5": {
+      "difference": -0.14633299738556227,
+      "ci95": [
+        -0.18582544767045334,
+        -0.10703701059690889
+      ]
+    },
+    "fixed_minus_llmlingua2_same_cost@0.6": {
+      "difference": -0.06435540929700645,
+      "ci95": [
+        -0.09913921568670421,
+        -0.03090710681522281
+      ]
+    },
+    "fixed_minus_llmlingua2_same_cost@0.75": {
+      "difference": 0.01063426912413269,
+      "ci95": [
+        -0.014734601940169541,
+        0.035081131199612
+      ]
+    },
+    "v4_minus_fixed_without_counting_tracking@0.5": {
+      "difference": 0.040216728418715514,
+      "ci95": [
+        -0.0014590046634744079,
+        0.08412915240597633
+      ]
+    },
+    "v4_net_extra_correct@0.5": {
+      "all": 69,
+      "counting_and_tracking": 56
+    },
+    "v4_minus_fixed_without_counting_tracking@0.6": {
+      "difference": 0.02987774753004585,
+      "ci95": [
+        -0.0012801151326026368,
+        0.06230176257737385
+      ]
+    },
+    "v4_net_extra_correct@0.6": {
+      "all": 26,
+      "counting_and_tracking": 17
     },
     "labels_minus_teacher_only@0.5": {
       "difference": 0.005555555555555553,
