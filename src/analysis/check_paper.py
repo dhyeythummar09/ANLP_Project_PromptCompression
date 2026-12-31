@@ -155,12 +155,23 @@ def expected():
 
 
 def earlier_tests():
-    """The 160-question, 64-question and V1/V2 tests. Nemotron's answers are not in results/, so only its columns go unchecked."""
+    """The 160-question, 64-question and V1/V2 tests."""
+    kept = load("critical_kept")
     base = pd.read_csv("results/tables/full_cohort/accuracy.csv").query("source_dataset == 'ALL'").set_index(["eval_model", "method", "target_ratio"]).accuracy
     for method, name in (("grouped_hybrid", "V2 hybrid (ours)"), ("ours", "V2, single words"), ("grouped_signal", "V2, no scorer"), ("llmlingua_budgeted", "LLMLingua"),
                          ("llmlingua2_budgeted", "LLMLingua-2"), ("selective_context_budgeted", "Selective Context"), ("random", "Random")):
         cells = [pct(base[reader, method, r]) for reader in ("gpt-oss-120b", "qwen-3.8-27b-fp8") for r in (0.5, 0.75)]
+        cells += [pct(kept["accuracy_nemotron"][f"{method}@{r}"]) for r in (0.5, 0.75)]
         yield f"{name} & " + " & ".join(rf"\textbf{{{c}}}" if name == "LLMLingua-2" else c for c in cells)
+    v2, single = kept["nemotron_v2@0.5"], kept["qwen_single_words@0.5"]
+    a, b = v2["all_kept"], v2["some_lost"]
+    yield f"In {a['questions']} of them V2 keeps every critical span at .50, and Nemotron still fails {a['failed']} " \
+          f"({pct(a['rate'])}\\% {ci(a['ci95'])}; {pct(kept['nemotron_v2_words@0.5']['all_kept']['rate'])}\\% under lenient grading)"
+    yield f"it fails {pct(b['rate'])}\\% {ci(b['ci95'])}"
+    a, b = single["all_kept"], single["some_lost"]
+    yield f"the rates are {pct(a['rate'])}\\% {ci(a['ci95'])} and {pct(b['rate'])}\\% {ci(b['ci95'])}"
+    lenient = kept["accuracy_nemotron_words"]
+    yield f"leads V2 by {pct(lenient['llmlingua2_budgeted@0.5'])}\\% to {pct(lenient['grouped_hybrid@0.5'])}\\% at .50"
     pair = pd.read_csv("results/tables/full_cohort/paired.csv").set_index(["eval_model", "target_ratio", "focus", "other"])
     a, b = (pair.loc[(reader, 0.5, "grouped_hybrid", "grouped_signal")] for reader in ("gpt-oss-120b", "qwen-3.8-27b-fp8"))
     yield f"by {pct(a.difference)} points at .50 with GPT-OSS {ci([a.ci_lo, a.ci_hi])} and with Qwen {ci([b.ci_lo, b.ci_hi])}"

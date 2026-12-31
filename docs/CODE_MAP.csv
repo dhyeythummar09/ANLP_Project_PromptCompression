@@ -159,3 +159,5 @@ src/v4/type_only.py,Paper (ACL 2027),How much of the learned budget is just know
 src/analysis/reader_tokens.py,Paper (ACL 2027),Does the reader write more when its question is compressed?
 src/v4/timing.py,Paper (ACL 2027),Compression time of V3 and V4 on one CPU.
 src/v4/threshold_rule.py,Paper (ACL 2027),Baseline for V4: one keep-probability cutoff for all questions (LLMLingua-2 Appendix L).
+src/analysis/critical_kept.py,Paper (ACL 2027),Does V2's prompt work when it keeps every critical span?
+src/tests/test_critical_kept.py,Paper (ACL 2027),The split counts only questions answered in full.
