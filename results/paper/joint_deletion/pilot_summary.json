@@ -1,0 +1,50 @@
+{
+  "questions": 20,
+  "noise_floor": 0.0,
+  "by_k": {
+    "2": {
+      "sets": 59,
+      "families": 20,
+      "failure_rate": 0.03389830508474576,
+      "failure_ci95": [
+        0.0,
+        0.08624470659407135
+      ],
+      "reproducible_failure_rate": 0.03389830508474576,
+      "failed_unparsed": 0
+    },
+    "4": {
+      "sets": 60,
+      "families": 20,
+      "failure_rate": 0.016666666666666666,
+      "failure_ci95": [
+        0.0,
+        0.05
+      ],
+      "reproducible_failure_rate": 0.016666666666666666,
+      "failed_unparsed": 0
+    },
+    "8": {
+      "sets": 51,
+      "families": 19,
+      "failure_rate": 0.0784313725490196,
+      "failure_ci95": [
+        0.0,
+        0.17036921151439285
+      ],
+      "reproducible_failure_rate": 0.0784313725490196,
+      "failed_unparsed": 0
+    },
+    "16": {
+      "sets": 3,
+      "families": 3,
+      "failure_rate": 0.0,
+      "failure_ci95": [
+        0.0,
+        0.0
+      ],
+      "reproducible_failure_rate": 0.0,
+      "failed_unparsed": 0
+    }
+  }
+}

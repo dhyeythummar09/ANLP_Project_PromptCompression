@@ -1,37 +1,9 @@
-"""
-STEP 7 (revised): Train a DistilBERT span scorer to predict counterfactual criticality.
+"""Train DistilBERT span sensitivity scores with base-family-safe folds.
 
-What changed vs. the first version
-  * Problem-level K-FOLD cross-validation (default 5). Every problem gets an
-    out-of-fold (OOF) prediction from a scorer that never saw it. With only
-    300-500 problems a single 15% test split is too small/noisy to evaluate on.
-  * Inside each fold: train / val (checkpoint selection) / test (touched once).
-  * The BEST-val checkpoint is reloaded before test predictions (old bug: the
-    saved model and the reported test numbers came from different epochs).
-  * Soft targets (fraction of labeling LLMs that flipped) + pos_weight for the
-    class imbalance. Use --hard-labels / --no-pos-weight to turn them off.
-  * Each problem is encoded ONCE and all of its spans are pooled from that one
-    forward pass (same thing the compressor does at inference).
-  * Dynamic padding (no more padding everything to 512).
-  * Spans truncated away by max_len are DROPPED, not silently relabeled.
-  * uid = source_dataset|example_id, so ids never collide across GSM8K / BBH.
-  * Report: ROC-AUC, PR-AUC, F1(critical), problem-level bootstrap 95% CIs,
-    per-category and per-dataset metrics, and a CATEGORY-PRIOR BASELINE
-    (predict criticality from span category alone). If the scorer barely beats
-    the prior, it is only learning "numbers/negations matter".
-  * Optional cross-model test: --holdout-model NAME trains on the consensus of
-    the OTHER labeling models and evaluates against NAME's own labels.
-
-Run:
-    python src/scorer/train_scorer.py
-    python src/scorer/train_scorer.py --folds 5 --epochs 4 --lr 3e-5
-    python src/scorer/train_scorer.py --holdout-model openai/gpt-oss-120b
-
-Outputs:
-    models/span_scorer/fold{k}/scorer.pt   one scorer per fold
-    models/span_scorer/split.json          uid -> fold (compress.py needs this)
-    data/scorer_oof_predictions.csv        out-of-fold predictions for every span
-    data/scorer_report.json                all metrics (overall / category / dataset / CIs)
+Soft vote fractions and unweighted BCE are defaults. The data loader is shared
+with diagnostics; held-out-labeler targets exclude that labeler's votes.
+--dry-run validates data/partitions without loading weights or writing outputs.
+--resume reuses complete folds only when source/data/environment metadata match.
 """
 
 import os
@@ -56,13 +28,13 @@ from sklearn.metrics import roc_auc_score, average_precision_score, f1_score
 from sklearn.model_selection import KFold, train_test_split
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
-import config
+from src import settings
 
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
 MODEL_NAME = "distilbert-base-uncased"
-MODEL_OUTPUT_DIR = "models/span_scorer"
+MODEL_OUTPUT_DIR = "models/span_scorer_v2"
 MAX_SEQ_LEN = 512          # dynamic padding makes this free for short prompts
 SEED = 42
 
@@ -95,60 +67,9 @@ def span_token_mask(offsets: np.ndarray, char_start: int, char_end: int) -> np.n
 # ---------------------------------------------------------------------------
 # Span table (one row per unique labeled span, with soft + hard targets)
 # ---------------------------------------------------------------------------
-def build_span_table(df: pd.DataFrame, holdout_model=None) -> pd.DataFrame:
-    """
-    Collapse the consensus CSV into one row per (problem, span).
-
-    Columns produced: uid, example_id, source_dataset, original_prompt, span_text,
-    span_start, span_end, span_category, target (soft, 0-1), label (hard 0/1, used
-    for pos_weight + checkpoint selection), eval_label (what metrics are computed on).
-
-    Soft target priority: a consensus score column if present, else the mean of the
-    per-model binary labels (needs `labeling_model` + `label` columns), else hard label.
-    With holdout_model: target/label come from the OTHER models, eval_label from the
-    held-out model only.
-    """
-    df = df.copy()
-    if "source_dataset" not in df.columns:
-        df["source_dataset"] = ""
-    df["uid"] = df["source_dataset"].astype(str) + "|" + df["example_id"].astype(str)
-    df["span_start"] = df["span_start"].astype(int)
-    df["span_end"] = df["span_end"].astype(int)
-    key = ["uid", "span_start", "span_end"]
-
-    base = df.drop_duplicates(key).set_index(key)
-    out = base[["example_id", "source_dataset", "original_prompt", "span_text", "span_category"]].copy()
-    hard = base["consensus_label"].astype(str).eq("critical").astype(float)
-
-    per_model = None
-    if {"labeling_model", "label"}.issubset(df.columns):
-        df["_y"] = df["label"].astype(str).eq("critical").astype(float)
-        per_model = df.pivot_table(index=key, columns="labeling_model", values="_y", aggfunc="max")
-
-    if holdout_model:
-        if per_model is None or holdout_model not in per_model.columns:
-            raise SystemExit(f"--holdout-model {holdout_model!r} needs `labeling_model`/`label` "
-                             f"columns and that model present. Found: "
-                             f"{None if per_model is None else list(per_model.columns)}")
-        others = [c for c in per_model.columns if c != holdout_model]
-        out["target"] = per_model[others].mean(axis=1)
-        out["eval_label"] = per_model[holdout_model]
-        out = out.dropna(subset=["target", "eval_label"])
-        out["label"] = (out["target"] >= 0.5).astype(int)
-        out["eval_label"] = out["eval_label"].astype(int)
-    else:
-        soft = None
-        for col in ("consensus_score", "consensus_criticality", "criticality_score"):
-            if col in base.columns:
-                soft = pd.to_numeric(base[col], errors="coerce")
-                break
-        if soft is None and per_model is not None:
-            soft = per_model.mean(axis=1)
-        out["target"] = (soft if soft is not None else hard).reindex(out.index).fillna(hard)
-        out["label"] = hard.astype(int)
-        out["eval_label"] = out["label"]
-
-    return out.reset_index()
+from src.scorer.data import build_span_table
+from src.preparation.schema import attach_groups, grouped_folds
+from src.utils.artifacts import atomic_json, file_hash, source_fingerprint, package_versions, PROTOCOL_VERSION
 
 
 # ---------------------------------------------------------------------------
@@ -165,7 +86,7 @@ def build_items(span_df: pd.DataFrame, tokenizer, max_len: int) -> list[dict]:
         masks, rows = [], []
         for ridx, r in zip(g.index, g.itertuples()):
             m = span_token_mask(offsets, r.span_start, r.span_end)
-            if m.any():
+            if m.any() and offsets[m, 0].min() <= r.span_start and offsets[m, 1].max() >= r.span_end:
                 masks.append(m)
                 rows.append(ridx)
             else:
@@ -209,9 +130,9 @@ def collate(batch: list[dict]) -> dict:
 class SpanScorer(nn.Module):
     """DistilBERT encoder -> mean-pool each span's tokens -> linear -> logit."""
 
-    def __init__(self, encoder_name: str = MODEL_NAME, dropout: float = 0.1):
+    def __init__(self, encoder_name: str = MODEL_NAME, dropout: float = 0.1, encoder_config=None):
         super().__init__()
-        self.encoder = DistilBertModel.from_pretrained(encoder_name)
+        self.encoder = DistilBertModel(encoder_config) if encoder_config is not None else DistilBertModel.from_pretrained(encoder_name)
         self.dropout = nn.Dropout(dropout)
         self.classifier = nn.Linear(self.encoder.config.hidden_size, 1)
 
@@ -280,6 +201,7 @@ def summarize_metrics(y, p, thr: float = 0.5) -> dict:
         "roc_auc": safe(roc_auc_score, y, p),
         "pr_auc": safe(average_precision_score, y, p),
         "f1_critical": float(f1_score(y, (p >= thr).astype(int), zero_division=0)),
+        "brier_hard_eval": float(np.mean((p - y) ** 2)) if len(y) else float("nan"),
     }
 
 
@@ -292,7 +214,7 @@ def train_one(train_df, val_df, tokenizer, args, device, out_dir) -> SpanScorer:
     pos_weight = None
     pos = float(train_df["label"].sum())
     neg = float(len(train_df) - pos)
-    if not args.no_pos_weight and pos > 0:
+    if args.pos_weight and pos > 0:
         pos_weight = torch.tensor(min(neg / pos, 10.0), device=device)
     logger.info("  train spans=%d (pos=%d) | val spans=%d | pos_weight=%s",
                 len(train_df), int(pos), len(val_df),
@@ -320,7 +242,11 @@ def train_one(train_df, val_df, tokenizer, args, device, out_dir) -> SpanScorer:
 
     model.load_state_dict(best_state)  # <-- reload the BEST epoch before anything else
     os.makedirs(out_dir, exist_ok=True)
-    torch.save(best_state, os.path.join(out_dir, "scorer.pt"))
+    model.encoder.config.save_pretrained(out_dir)
+    atomic_json(os.path.join(out_dir, "selection.json"), {"best_validation_ap_or_negative_loss": best_score})
+    temporary_checkpoint = os.path.join(out_dir, "scorer.pt.tmp")
+    torch.save(best_state, temporary_checkpoint)
+    os.replace(temporary_checkpoint, os.path.join(out_dir, "scorer.pt"))
     return model
 
 
@@ -341,7 +267,7 @@ def bootstrap_report(oof: pd.DataFrame, B: int, seed: int = SEED) -> dict:
     """Problem-level bootstrap (resample whole problems, not spans)."""
     oof = oof.reset_index(drop=True)
     y, ps, pp = oof["eval_label"].values, oof["prob"].values, oof["prior_prob"].values
-    groups = list(oof.groupby("uid").indices.values())
+    groups = list(oof.groupby("base_group_id").indices.values())
     rng = np.random.default_rng(seed)
     acc = {"scorer_roc_auc": [], "scorer_pr_auc": [], "prior_roc_auc": [], "roc_auc_gain_over_prior": []}
     for _ in range(B):
@@ -368,7 +294,7 @@ def print_report(rep: dict):
     for k, v in rep["bootstrap"].items():
         print(f"  {k:26s} {v['mean']:.3f}  95% CI [{v['ci95'][0]:.3f}, {v['ci95'][1]:.3f}]")
     print(f"\nWithin-category ROC-AUC (weighted): {rep['within_category_roc_auc']:.3f}   "
-          f"(category prior is 0.500 by construction)")
+          f"(category prior has no within-category context features)")
     print("\nBy category:")
     for r in rep["by_category"]:
         print(f"  {r['span_category']:24s} n={r['n']:5d} crit-rate={r['pos_rate']:.3f} "
@@ -385,7 +311,7 @@ def print_report(rep: dict):
 # ---------------------------------------------------------------------------
 def main():
     ap = argparse.ArgumentParser(description="Train DistilBERT span scorer (K-fold, problem-level)")
-    ap.add_argument("--consensus-file", default=config.CONSENSUS_FILE)
+    ap.add_argument("--consensus-file", default=settings.CONSENSUS_FILE)
     ap.add_argument("--output-dir", default=MODEL_OUTPUT_DIR)
     ap.add_argument("--folds", type=int, default=5)
     ap.add_argument("--val-frac", type=float, default=0.15, help="fraction of each fold's train problems used for validation")
@@ -394,27 +320,38 @@ def main():
     ap.add_argument("--lr", type=float, default=3e-5)
     ap.add_argument("--max-len", type=int, default=MAX_SEQ_LEN)
     ap.add_argument("--hard-labels", action="store_true", help="train on binary consensus instead of soft score")
-    ap.add_argument("--no-pos-weight", action="store_true")
+    ap.add_argument("--no-pos-weight", action="store_true", help="Legacy alias; unweighted loss is now default")
+    ap.add_argument("--pos-weight", action="store_true", help="Named imbalance-weighted ablation; probabilities are not calibrated")
+    ap.add_argument("--problems-file", default=None, help="Needed to reconstruct base groups from an unprepared legacy consensus")
+    ap.add_argument("--dry-run", action="store_true", help="Validate targets and partitions without model initialization or writes")
+    ap.add_argument("--seed", type=int, default=SEED)
+    ap.add_argument("--resume", action="store_true", help="Reuse completed fold checkpoints only if training metadata matches")
     ap.add_argument("--holdout-model", default=None,
                     help="train on consensus of the OTHER labeling models, evaluate vs this model's labels")
     ap.add_argument("--bootstrap", type=int, default=500)
     ap.add_argument("--no-cuda", action="store_true")
     args = ap.parse_args()
 
-    _set_seed(SEED)
+    if args.epochs < 1 or args.batch_size < 1 or args.lr <= 0 or args.bootstrap < 1 or args.max_len < 8:
+        ap.error("Positive epochs, batch size, learning rate, bootstrap count and max_len >= 8 required")
+    if args.pos_weight and args.no_pos_weight:
+        ap.error("Choose either --pos-weight or --no-pos-weight")
+    _set_seed(args.seed)
     device = torch.device("cpu" if args.no_cuda or not torch.cuda.is_available() else "cuda")
     logger.info("Device: %s", device)
 
     tag = "" if not args.holdout_model else "_holdout_" + args.holdout_model.replace("/", "_")
     out_root = args.output_dir + tag
-    oof_file = os.path.join(config.DATA_DIR, f"scorer_oof_predictions{tag}.csv")
-    report_file = os.path.join(config.DATA_DIR, f"scorer_report{tag}.json")
+    oof_file = os.path.join(out_root, "scorer_oof_predictions.csv")
+    report_file = os.path.join(out_root, "scorer_report.json")
 
     if not os.path.exists(args.consensus_file):
         logger.error("Consensus file not found: %s", args.consensus_file)
         sys.exit(1)
     raw = pd.read_csv(args.consensus_file).fillna("")
     span_df = build_span_table(raw, args.holdout_model)
+    problems = pd.read_csv(args.problems_file, keep_default_na=False) if args.problems_file else None
+    span_df = attach_groups(span_df, problems)
     if args.hard_labels:
         span_df["target"] = span_df["label"].astype(float)
     logger.info("%d unique spans over %d problems", len(span_df), span_df["uid"].nunique())
@@ -422,14 +359,35 @@ def main():
     logger.info("Critical rate by category:\n%s",
                 span_df.groupby("span_category")["label"].agg(["mean", "count"]).round(3).to_string())
 
+    partitions = list(grouped_folds(span_df, args.folds, args.val_frac, args.seed))
+    if args.dry_run:
+        print(json.dumps({"spans": len(span_df), "questions": span_df.uid.nunique(),
+                          "base_groups": span_df.base_group_id.nunique(),
+                          "target_values": sorted(span_df.target.unique().tolist()),
+                          "fold_sizes": [{k: len(v) for k, v in roles.items()} for _, roles in partitions]}, indent=2))
+        return
+    metadata = {"protocol": PROTOCOL_VERSION, "encoder": MODEL_NAME,
+                "source": source_fingerprint(), "packages": package_versions(),
+                "target_kind": "hard" if args.hard_labels else "soft",
+                "loss": "weighted_bce" if args.pos_weight else "unweighted_bce",
+                "consensus_sha256": file_hash(args.consensus_file),
+                "problems_sha256": file_hash(args.problems_file) if args.problems_file else None,
+                "arguments": {k: v for k, v in vars(args).items() if k not in {"resume", "dry_run"}},
+                "group_count": span_df.base_group_id.nunique()}
+    if os.path.exists(out_root):
+        meta_path = os.path.join(out_root, "training_metadata.json")
+        if not args.resume or not os.path.exists(meta_path) or json.load(open(meta_path)) != metadata:
+            raise FileExistsError(f"Use a new output directory, or --resume with identical configuration: {out_root}")
+    else:
+        os.makedirs(out_root)
+        atomic_json(os.path.join(out_root, "training_metadata.json"), metadata)
     tokenizer = DistilBertTokenizerFast.from_pretrained(MODEL_NAME)
-    uids = np.array(sorted(span_df["uid"].unique()))
-    kf = KFold(n_splits=args.folds, shuffle=True, random_state=SEED)
-
+    tokenizer.save_pretrained(os.path.join(out_root, "tokenizer"))
     fold_of, oof_parts = {}, []
-    for fold, (rest_idx, test_idx) in enumerate(kf.split(uids)):
-        test_uids = set(uids[test_idx])
-        tr_uids, val_uids = train_test_split(uids[rest_idx], test_size=args.val_frac, random_state=SEED)
+    for fold, roles in partitions:
+        _set_seed(args.seed + fold)
+        test_uids = roles["test"]
+        tr_uids, val_uids = roles["train"], roles["val"]
         for u in test_uids:
             fold_of[u] = fold
         logger.info("=== Fold %d/%d: %d train / %d val / %d test problems ===",
@@ -439,8 +397,13 @@ def main():
         val_df = span_df[span_df["uid"].isin(set(val_uids))].reset_index(drop=True)
         test_df = span_df[span_df["uid"].isin(test_uids)].reset_index(drop=True)
 
-        model = train_one(train_df, val_df, tokenizer, args, device,
-                          os.path.join(out_root, f"fold{fold}"))
+        fold_dir = os.path.join(out_root, f"fold{fold}")
+        if args.resume and os.path.exists(os.path.join(fold_dir, "scorer.pt")):
+            from transformers import DistilBertConfig
+            model = SpanScorer(encoder_config=DistilBertConfig.from_pretrained(fold_dir)).to(device)
+            model.load_state_dict(torch.load(os.path.join(fold_dir, "scorer.pt"), map_location=device, weights_only=True))
+        else:
+            model = train_one(train_df, val_df, tokenizer, args, device, fold_dir)
 
         # test set is touched exactly once, with the best-val checkpoint
         test_loader = DataLoader(build_items(test_df, tokenizer, args.max_len),
@@ -449,8 +412,9 @@ def main():
         part = test_df.loc[rows].copy()
         part["prob"] = probs
         part["fold"] = fold
-        prior = train_df.groupby("span_category")["label"].mean()
-        part["prior_prob"] = part["span_category"].map(prior).fillna(train_df["label"].mean())
+        prior = train_df.groupby("span_category")["target"].mean()
+        part["prior_prob"] = part["span_category"].map(prior).fillna(train_df["target"].mean())
+        atomic_json(os.path.join(out_root, f"fold{fold}", "category_prior.json"), prior.to_dict())
         oof_parts.append(part)
         logger.info("  fold %d test ROC-AUC=%.3f", fold,
                     safe(roc_auc_score, part["eval_label"], part["prob"]))
@@ -461,7 +425,8 @@ def main():
     oof = pd.concat(oof_parts, ignore_index=True)
     os.makedirs(out_root, exist_ok=True)
     with open(os.path.join(out_root, "split.json"), "w") as f:
-        json.dump({"n_folds": args.folds, "holdout_model": args.holdout_model, "folds": fold_of}, f)
+        json.dump({"protocol": PROTOCOL_VERSION, "n_folds": args.folds, "holdout_model": args.holdout_model, "folds": fold_of, "base_groups": dict(zip(span_df.uid, span_df.base_group_id)), "partitions": {str(k): {role: sorted(values) for role, values in roles.items()} for k, roles in partitions}}, f, indent=2)
+    oof["brier_soft"] = (oof["prob"] - oof["target"]) ** 2
     oof.drop(columns=["original_prompt"]).to_csv(oof_file, index=False)
 
     by_cat = group_report(oof, "span_category")
@@ -472,17 +437,18 @@ def main():
         "holdout_model": args.holdout_model,
         "overall": summarize_metrics(oof["eval_label"], oof["prob"]),
         "prior_baseline_roc_auc": safe(roc_auc_score, oof["eval_label"], oof["prior_prob"]),
-        "bootstrap": bootstrap_report(oof, args.bootstrap),
+        "bootstrap": bootstrap_report(oof, args.bootstrap, args.seed),
         "within_category_roc_auc": within,
         "by_category": by_cat,
         "by_dataset": group_report(oof, "source_dataset"),
         "per_fold_roc_auc": [safe(roc_auc_score, g["eval_label"], g["prob"]) for _, g in oof.groupby("fold")],
     }
-    with open(report_file, "w") as f:
-        json.dump(report, f, indent=2)
+    report["mean_brier_soft"] = float(oof["brier_soft"].mean())
+    atomic_json(report_file, report)
     print_report(report)
     logger.info("Saved: %s | %s | %s", oof_file, report_file, os.path.join(out_root, "split.json"))
 
 
 if __name__ == "__main__":
-    main()
+    from src.utils.profiling import profile_cli
+    profile_cli(main, "--output-dir", MODEL_OUTPUT_DIR, directory=True)

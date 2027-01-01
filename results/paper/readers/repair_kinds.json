@@ -1,0 +1,57 @@
+{
+  "prompts": 67,
+  "restored": 113,
+  "other": 792,
+  "kinds": {
+    "answer option": {
+      "share_of_restored": 0.18584070796460178,
+      "share_of_other": 0.09595959595959595,
+      "spans": 97,
+      "restored_rate": 0.21649484536082475,
+      "restored_rate_ci95": [
+        0.1382717980809345,
+        0.3023255813953488
+      ]
+    },
+    "negation": {
+      "share_of_restored": 0.04424778761061947,
+      "share_of_other": 0.007575757575757576,
+      "spans": 11,
+      "restored_rate": 0.45454545454545453,
+      "restored_rate_ci95": [
+        0.3333333333333333,
+        0.5
+      ]
+    },
+    "number": {
+      "share_of_restored": 0.13274336283185842,
+      "share_of_other": 0.125,
+      "spans": 114,
+      "restored_rate": 0.13157894736842105,
+      "restored_rate_ci95": [
+        0.06247596153846154,
+        0.20204488493962175
+      ]
+    },
+    "name": {
+      "share_of_restored": 0.23893805309734514,
+      "share_of_other": 0.26136363636363635,
+      "spans": 234,
+      "restored_rate": 0.11538461538461539,
+      "restored_rate_ci95": [
+        0.07570382715314565,
+        0.15625370260663507
+      ]
+    },
+    "other": {
+      "share_of_restored": 0.39823008849557523,
+      "share_of_other": 0.51010101010101,
+      "spans": 449,
+      "restored_rate": 0.10022271714922049,
+      "restored_rate_ci95": [
+        0.06612668518855894,
+        0.13506521800639446
+      ]
+    }
+  }
+}

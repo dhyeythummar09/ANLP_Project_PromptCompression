@@ -1,0 +1,29 @@
+{
+  "reader": {
+    "enabled": true,
+    "model": {
+      "backend": "hosted",
+      "provider": "openai-compatible",
+      "name": "gemma-4-31b-it",
+      "base_url": "https://models.jarvislabs.net/v1",
+      "api_key_env": "JARVISLABS_API_KEY",
+      "temperature": 0,
+      "reasoning_effort": "low",
+      "max_tokens": 8192,
+      "max_attempts": 2,
+      "sleep_seconds": 0.1,
+      "timeout": 120
+    },
+    "allowed_served_models": [
+      "gemma-4-31b-it"
+    ],
+    "key_file": "src/jarvis.env",
+    "pilot_questions": 4,
+    "pilot_min_accuracy": 0.5,
+    "limit_inr": 500,
+    "guard_input_inr_per_million": 14.6,
+    "guard_output_inr_per_million": 41.7,
+    "quote_input_inr_per_million": 13.27,
+    "quote_output_inr_per_million": 37.91
+  }
+}

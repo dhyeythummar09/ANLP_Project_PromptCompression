@@ -1,0 +1,256 @@
+{
+  "accuracy_nemotron": {
+    "grouped_hybrid@0.5": 0.38125,
+    "grouped_hybrid@0.75": 0.65625,
+    "grouped_signal@0.5": 0.33125,
+    "grouped_signal@0.75": 0.65625,
+    "llmlingua2_budgeted@0.5": 0.54375,
+    "llmlingua2_budgeted@0.75": 0.91875,
+    "llmlingua_budgeted@0.5": 0.0875,
+    "llmlingua_budgeted@0.75": 0.26875,
+    "none@1.0": 0.9875,
+    "ours@0.5": 0.36875,
+    "ours@0.75": 0.65,
+    "random@0.5": 0.16875,
+    "random@0.75": 0.325,
+    "selective_context_budgeted@0.5": 0.225,
+    "selective_context_budgeted@0.75": 0.69375
+  },
+  "accuracy_nemotron_words": {
+    "grouped_hybrid@0.5": 0.43125,
+    "grouped_hybrid@0.75": 0.725,
+    "grouped_signal@0.5": 0.36875,
+    "grouped_signal@0.75": 0.7125,
+    "llmlingua2_budgeted@0.5": 0.5875,
+    "llmlingua2_budgeted@0.75": 0.925,
+    "llmlingua_budgeted@0.5": 0.09375,
+    "llmlingua_budgeted@0.75": 0.3125,
+    "none@1.0": 0.9875,
+    "ours@0.5": 0.41875,
+    "ours@0.75": 0.71875,
+    "random@0.5": 0.1875,
+    "random@0.75": 0.3875,
+    "selective_context_budgeted@0.5": 0.2625,
+    "selective_context_budgeted@0.75": 0.71875
+  },
+  "nemotron_v2@0.5": {
+    "all_kept": {
+      "failed": 41,
+      "questions": 69,
+      "families": 54,
+      "rate": 0.5942028985507246,
+      "ci95": [
+        0.44303345388788423,
+        0.7413932146829809
+      ]
+    },
+    "some_lost": {
+      "failed": 41,
+      "questions": 56,
+      "families": 46,
+      "rate": 0.7321428571428571,
+      "ci95": [
+        0.5522388059701493,
+        0.8979591836734694
+      ]
+    }
+  },
+  "nemotron_v2_words@0.5": {
+    "all_kept": {
+      "failed": 39,
+      "questions": 69,
+      "families": 54,
+      "rate": 0.5652173913043478,
+      "ci95": [
+        0.4175595238095238,
+        0.7142857142857143
+      ]
+    },
+    "some_lost": {
+      "failed": 39,
+      "questions": 56,
+      "families": 46,
+      "rate": 0.6964285714285714,
+      "ci95": [
+        0.5238095238095238,
+        0.8653846153846154
+      ]
+    }
+  },
+  "nemotron_llmlingua2@0.5": {
+    "all_kept": {
+      "failed": 29,
+      "questions": 57,
+      "families": 45,
+      "rate": 0.5087719298245614,
+      "ci95": [
+        0.34615384615384615,
+        0.6610169491525424
+      ]
+    },
+    "some_lost": {
+      "failed": 33,
+      "questions": 68,
+      "families": 54,
+      "rate": 0.4852941176470588,
+      "ci95": [
+        0.3661885949845414,
+        0.6176470588235294
+      ]
+    }
+  },
+  "nemotron_llmlingua2_words@0.5": {
+    "all_kept": {
+      "failed": 24,
+      "questions": 57,
+      "families": 45,
+      "rate": 0.42105263157894735,
+      "ci95": [
+        0.26,
+        0.5774647887323944
+      ]
+    },
+    "some_lost": {
+      "failed": 32,
+      "questions": 68,
+      "families": 54,
+      "rate": 0.47058823529411764,
+      "ci95": [
+        0.35294117647058826,
+        0.6031746031746031
+      ]
+    }
+  },
+  "qwen_single_words@0.5": {
+    "all_kept": {
+      "failed": 35,
+      "questions": 69,
+      "families": 54,
+      "rate": 0.5072463768115942,
+      "ci95": [
+        0.3544157740993184,
+        0.6666666666666666
+      ]
+    },
+    "some_lost": {
+      "failed": 33,
+      "questions": 56,
+      "families": 46,
+      "rate": 0.5892857142857143,
+      "ci95": [
+        0.42857142857142855,
+        0.76
+      ]
+    }
+  },
+  "nemotron_v2@0.75": {
+    "all_kept": {
+      "failed": 32,
+      "questions": 85,
+      "families": 67,
+      "rate": 0.3764705882352941,
+      "ci95": [
+        0.2530085860684116,
+        0.5135397533455782
+      ]
+    },
+    "some_lost": {
+      "failed": 12,
+      "questions": 40,
+      "families": 30,
+      "rate": 0.3,
+      "ci95": [
+        0.13513513513513514,
+        0.5
+      ]
+    }
+  },
+  "nemotron_v2_words@0.75": {
+    "all_kept": {
+      "failed": 26,
+      "questions": 85,
+      "families": 67,
+      "rate": 0.3058823529411765,
+      "ci95": [
+        0.1882323820617356,
+        0.4418604651162791
+      ]
+    },
+    "some_lost": {
+      "failed": 11,
+      "questions": 40,
+      "families": 30,
+      "rate": 0.275,
+      "ci95": [
+        0.11627906976744186,
+        0.472258771929824
+      ]
+    }
+  },
+  "nemotron_llmlingua2@0.75": {
+    "all_kept": {
+      "failed": 6,
+      "questions": 84,
+      "families": 63,
+      "rate": 0.07142857142857142,
+      "ci95": [
+        0.02247191011235955,
+        0.13417106130520728
+      ]
+    },
+    "some_lost": {
+      "failed": 3,
+      "questions": 41,
+      "families": 34,
+      "rate": 0.07317073170731707,
+      "ci95": [
+        0.0,
+        0.17142857142857143
+      ]
+    }
+  },
+  "nemotron_llmlingua2_words@0.75": {
+    "all_kept": {
+      "failed": 6,
+      "questions": 84,
+      "families": 63,
+      "rate": 0.07142857142857142,
+      "ci95": [
+        0.02247191011235955,
+        0.13417106130520728
+      ]
+    },
+    "some_lost": {
+      "failed": 3,
+      "questions": 41,
+      "families": 34,
+      "rate": 0.07317073170731707,
+      "ci95": [
+        0.0,
+        0.17142857142857143
+      ]
+    }
+  },
+  "qwen_single_words@0.75": {
+    "all_kept": {
+      "failed": 29,
+      "questions": 85,
+      "families": 67,
+      "rate": 0.3411764705882353,
+      "ci95": [
+        0.21977351916376306,
+        0.47619047619047616
+      ]
+    },
+    "some_lost": {
+      "failed": 7,
+      "questions": 40,
+      "families": 30,
+      "rate": 0.175,
+      "ci95": [
+        0.03445402298850577,
+        0.35294117647058826
+      ]
+    }
+  }
+}

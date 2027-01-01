@@ -1,0 +1,353 @@
+{
+  "questions": 150,
+  "noise_floor": 0.0,
+  "single_failure_rate": 0.025755879059350506,
+  "by_k": {
+    "2": {
+      "sets": 434,
+      "families": 148,
+      "failures": 2,
+      "questions_with_failure": 2,
+      "failure_rate": 0.004608294930875576,
+      "failure_ci95": [
+        0.0,
+        0.01160092807424594
+      ],
+      "reproducible_failure_rate": 0.004608294930875576,
+      "failed_unparsed": 1,
+      "mean_text_removed": 0.04304620553322809
+    },
+    "4": {
+      "sets": 439,
+      "families": 148,
+      "failures": 19,
+      "questions_with_failure": 14,
+      "failure_rate": 0.04328018223234624,
+      "failure_ci95": [
+        0.02050113895216401,
+        0.07208022502140149
+      ],
+      "reproducible_failure_rate": 0.03416856492027335,
+      "failed_unparsed": 4,
+      "mean_text_removed": 0.08328205868667041
+    },
+    "8": {
+      "sets": 356,
+      "families": 142,
+      "failures": 30,
+      "questions_with_failure": 24,
+      "failure_rate": 0.08426966292134831,
+      "failure_ci95": [
+        0.05347330709607643,
+        0.11815947558550148
+      ],
+      "reproducible_failure_rate": 0.07303370786516854,
+      "failed_unparsed": 7,
+      "mean_text_removed": 0.16681994046392343
+    }
+  },
+  "repeat": {
+    "sets": 240,
+    "families": 105,
+    "failures": 0,
+    "questions_with_failure": 0,
+    "failure_rate": 0.0,
+    "failure_ci95": [
+      0.0,
+      0.0
+    ],
+    "reproducible_failure_rate": 0.0,
+    "failed_unparsed": 0,
+    "mean_text_removed": 0.032829973670051235
+  },
+  "sentence": {
+    "sets": 438,
+    "families": 148,
+    "failures": 4,
+    "questions_with_failure": 4,
+    "failure_rate": 0.0091324200913242,
+    "failure_ci95": [
+      0.0022675736961451248,
+      0.018391863975846176
+    ],
+    "reproducible_failure_rate": 0.0091324200913242,
+    "failed_unparsed": 1,
+    "mean_text_removed": 0.04213317748904821
+  },
+  "all_safe": {
+    "sets": 148,
+    "families": 148,
+    "failures": 28,
+    "questions_with_failure": 28,
+    "failure_rate": 0.1891891891891892,
+    "failure_ci95": [
+      0.12837837837837837,
+      0.25675675675675674
+    ],
+    "reproducible_failure_rate": 0.16216216216216217,
+    "failed_unparsed": 11,
+    "mean_text_removed": 0.2338977919413421
+  },
+  "linked_minus_random_pairs": {
+    "any": {
+      "questions": 148,
+      "difference": 0.0015765765765765767,
+      "ci95": [
+        -0.0076576576576576575,
+        0.010135135135135136
+      ]
+    },
+    "repeat": {
+      "questions": 105,
+      "difference": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ]
+    },
+    "sentence": {
+      "questions": 148,
+      "difference": 0.0045045045045045045,
+      "ci95": [
+        -0.004504504504504505,
+        0.015765765765765764
+      ]
+    }
+  },
+  "by_answer_format": {
+    "numeric": {
+      "questions": 42,
+      "noise_floor": 0.0,
+      "single_failure_rate": 0.013667425968109326,
+      "by_k": {
+        "2": {
+          "sets": 118,
+          "families": 40,
+          "failures": 1,
+          "questions_with_failure": 1,
+          "failure_rate": 0.00847457627118644,
+          "failure_ci95": [
+            0.0,
+            0.02608695652173913
+          ],
+          "reproducible_failure_rate": 0.00847457627118644,
+          "failed_unparsed": 1,
+          "mean_text_removed": 0.0499496992663648
+        },
+        "4": {
+          "sets": 119,
+          "families": 40,
+          "failures": 7,
+          "questions_with_failure": 7,
+          "failure_rate": 0.058823529411764705,
+          "failure_ci95": [
+            0.025,
+            0.1
+          ],
+          "reproducible_failure_rate": 0.04201680672268908,
+          "failed_unparsed": 4,
+          "mean_text_removed": 0.09741901746764649
+        },
+        "8": {
+          "sets": 92,
+          "families": 37,
+          "failures": 9,
+          "questions_with_failure": 8,
+          "failure_rate": 0.09782608695652174,
+          "failure_ci95": [
+            0.041237113402061855,
+            0.1647119466343238
+          ],
+          "reproducible_failure_rate": 0.07608695652173914,
+          "failed_unparsed": 1,
+          "mean_text_removed": 0.1875448671312438
+        }
+      },
+      "repeat": {
+        "sets": 61,
+        "families": 32,
+        "failures": 0,
+        "questions_with_failure": 0,
+        "failure_rate": 0.0,
+        "failure_ci95": [
+          0.0,
+          0.0
+        ],
+        "reproducible_failure_rate": 0.0,
+        "failed_unparsed": 0,
+        "mean_text_removed": 0.043533381870158434
+      },
+      "sentence": {
+        "sets": 120,
+        "families": 40,
+        "failures": 0,
+        "questions_with_failure": 0,
+        "failure_rate": 0.0,
+        "failure_ci95": [
+          0.0,
+          0.0
+        ],
+        "reproducible_failure_rate": 0.0,
+        "failed_unparsed": 0,
+        "mean_text_removed": 0.05140479697250739
+      },
+      "all_safe": {
+        "sets": 40,
+        "families": 40,
+        "failures": 9,
+        "questions_with_failure": 9,
+        "failure_rate": 0.225,
+        "failure_ci95": [
+          0.1,
+          0.375
+        ],
+        "reproducible_failure_rate": 0.2,
+        "failed_unparsed": 3,
+        "mean_text_removed": 0.2530075595698942
+      },
+      "linked_minus_random_pairs": {
+        "any": {
+          "questions": 40,
+          "difference": -0.008333333333333333,
+          "ci95": [
+            -0.025,
+            0.0
+          ]
+        },
+        "repeat": {
+          "questions": 32,
+          "difference": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "sentence": {
+          "questions": 40,
+          "difference": -0.008333333333333333,
+          "ci95": [
+            -0.025,
+            0.0
+          ]
+        }
+      }
+    },
+    "choice": {
+      "questions": 108,
+      "noise_floor": 0.0,
+      "single_failure_rate": 0.029695619896065284,
+      "by_k": {
+        "2": {
+          "sets": 316,
+          "families": 108,
+          "failures": 1,
+          "questions_with_failure": 1,
+          "failure_rate": 0.0031645569620253164,
+          "failure_ci95": [
+            0.0,
+            0.009584664536741214
+          ],
+          "reproducible_failure_rate": 0.0031645569620253164,
+          "failed_unparsed": 0,
+          "mean_text_removed": 0.040468318632879564
+        },
+        "4": {
+          "sets": 320,
+          "families": 108,
+          "failures": 12,
+          "questions_with_failure": 7,
+          "failure_rate": 0.0375,
+          "failure_ci95": [
+            0.012382945380881399,
+            0.07165109034267912
+          ],
+          "reproducible_failure_rate": 0.03125,
+          "failed_unparsed": 0,
+          "mean_text_removed": 0.07802487713999492
+        },
+        "8": {
+          "sets": 264,
+          "families": 105,
+          "failures": 21,
+          "questions_with_failure": 16,
+          "failure_rate": 0.07954545454545454,
+          "failure_ci95": [
+            0.04312471500227998,
+            0.12261858809401267
+          ],
+          "reproducible_failure_rate": 0.07196969696969698,
+          "failed_unparsed": 6,
+          "mean_text_removed": 0.15959761753440269
+        }
+      },
+      "repeat": {
+        "sets": 179,
+        "families": 73,
+        "failures": 0,
+        "questions_with_failure": 0,
+        "failure_rate": 0.0,
+        "failure_ci95": [
+          0.0,
+          0.0
+        ],
+        "reproducible_failure_rate": 0.0,
+        "failed_unparsed": 0,
+        "mean_text_removed": 0.029182443501299615
+      },
+      "sentence": {
+        "sets": 318,
+        "families": 108,
+        "failures": 4,
+        "questions_with_failure": 4,
+        "failure_rate": 0.012578616352201259,
+        "failure_ci95": [
+          0.003134796238244514,
+          0.028039573598130838
+        ],
+        "reproducible_failure_rate": 0.012578616352201259,
+        "failed_unparsed": 1,
+        "mean_text_removed": 0.03863445315566739
+      },
+      "all_safe": {
+        "sets": 108,
+        "families": 108,
+        "failures": 19,
+        "questions_with_failure": 19,
+        "failure_rate": 0.17592592592592593,
+        "failure_ci95": [
+          0.10185185185185185,
+          0.25
+        ],
+        "reproducible_failure_rate": 0.14814814814814814,
+        "failed_unparsed": 8,
+        "mean_text_removed": 0.2268201002270636
+      },
+      "linked_minus_random_pairs": {
+        "any": {
+          "questions": 108,
+          "difference": 0.005246913580246914,
+          "ci95": [
+            -0.004637345679012345,
+            0.016666666666666666
+          ]
+        },
+        "repeat": {
+          "questions": 73,
+          "difference": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "sentence": {
+          "questions": 108,
+          "difference": 0.009259259259259259,
+          "ci95": [
+            -0.0030864197530864196,
+            0.024691358024691357
+          ]
+        }
+      }
+    }
+  }
+}

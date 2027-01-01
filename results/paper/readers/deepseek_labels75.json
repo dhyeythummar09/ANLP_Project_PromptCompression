@@ -1,0 +1,55 @@
+{
+  "questions": 600,
+  "kept": 0.7438014452882233,
+  "asked": 1468,
+  "not_ok": 0,
+  "labels_minus_teacher_only": {
+    "mean_of_seeds": {
+      "difference": -0.0011111111111111105,
+      "ci95": [
+        -0.007791666666666663,
+        0.006666666666666665
+      ]
+    },
+    "by_seed": {
+      "42": {
+        "difference": 0.0,
+        "ci95": [
+          -0.008333333333333333,
+          0.008333333333333333
+        ]
+      },
+      "43": {
+        "difference": 0.005,
+        "ci95": [
+          -0.006666666666666667,
+          0.016666666666666666
+        ]
+      },
+      "44": {
+        "difference": -0.008333333333333333,
+        "ci95": [
+          -0.021666666666666667,
+          0.005
+        ]
+      }
+    }
+  },
+  "pairs": {
+    "42": {
+      "differ": 240,
+      "labels_only_right": 3,
+      "teacher_only_right": 3
+    },
+    "43": {
+      "differ": 251,
+      "labels_only_right": 7,
+      "teacher_only_right": 4
+    },
+    "44": {
+      "differ": 243,
+      "labels_only_right": 5,
+      "teacher_only_right": 10
+    }
+  }
+}

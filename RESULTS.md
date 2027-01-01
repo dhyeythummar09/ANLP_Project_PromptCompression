@@ -72,7 +72,7 @@ executed source remain in the ignored returned archive; see README for paths.
 
 ## Historical evidence
 
-- Original/mid-evaluation implementation: `src/`; historical notes are archived.
+- Original/mid-evaluation implementation: `src/` at commit `923c464`; historical notes are archived.
 - Corrected v2 study: `results/tables/`, `results/metadata/`, `results/figures/`.
 - Controlled old-vs-v2 and component/bonus/mask-delete follow-ups:
   `results/followup/` and `results/followup_v2/`, summarized below.

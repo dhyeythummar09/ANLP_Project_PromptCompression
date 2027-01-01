@@ -155,7 +155,7 @@ DeepSeek-V4-Flash at mid-eval and **Nemotron** in the final evaluation.
 Code: [src/dataset_creation/](src/dataset_creation/) (`01_load_data.py` →
 `02_extract_spans.py` → `03_counterfactual_labeling.py` → `04_build_consensus.py`),
 settings in [config.py](config.py). The label recovery and corrections from v2
-onwards are in [final_eval/preparation/](final_eval/preparation/).
+onwards are in [src/preparation/](src/preparation/).
 
 ### 6.1 Source questions
 
@@ -388,7 +388,7 @@ Configurations of the same pipeline:
 ### 8.4 v3 dense student (final model)
 
 v3 is a **new model**, not a continuation of v2. Training is in
-[final_eval/v3/](final_eval/v3/).
+[src/v3/](src/v3/).
 
 - **Architecture:** DistilBERT encoder + a **word-retention head** (keep/drop each
   word) + a **span-criticality head**, 66,364,418 parameters in total.
@@ -771,15 +771,11 @@ own word/span-head loader, not the older span-scorer loader.
 ## 19. Repository layout
 
 ```text
-src/                         Original (v1) pipeline
+src/                         The whole codebase
   dataset_creation/          01 load data → 02 extract spans → 03 counterfactual labeling → 04 consensus
-  scorer/                    DistilBERT span scorer
-  compressor/                Hybrid compressor, metrics, evaluation
-  utils/                     API clients, answer matching
-final_eval/                  Corrected v2 and final v3
   preparation/               Label recovery, regrading, family grouping, cohorts
   spans/, compressor/        Span extraction, exact token budgets, baselines
-  scorer/                    v2 scorer training and HF export
+  scorer/                    DistilBERT span scorer training and HF export
   inference/, utils/         Reader clients, answer grading, paired statistics
   analysis/                  Agreement, audits, feature baselines, result tables
   v3/                        Final student: data, model, training, evaluation, report
@@ -800,6 +796,10 @@ RESULTS.md                   Every result with confidence intervals and caveats
 config.py                    Dataset-creation settings (datasets, labellers, categories)
 ```
 
+Saved records under `results/` were produced when the code lived in `final_eval/`,
+so their paths and source hashes use that name. The mid-evaluation (v1) scorer and
+compressor are in Git history at commit `923c464`.
+
 Training data, model weights and raw LLM responses are **not in Git**
 (`data/`, `models/` and `outputs/` are ignored).
 [results/reproducibility.json](results/reproducibility.json) records where they are
@@ -814,8 +814,8 @@ and their hashes.
 From this repo, with the completed run extracted locally:
 
 ```bash
-python -m pip install -r final_eval/v3/requirements.txt
-python -m final_eval.v3 infer --run-dir outputs/imports/v3_20261030_completed/run \
+python -m pip install -r src/v3/requirements.txt
+python -m src.v3 infer --run-dir outputs/imports/v3_20261030_completed/run \
   --ratio 0.75 --text "Alice has 8 apples and gives away 3. How many apples remain?"
 ```
 
@@ -823,7 +823,7 @@ python -m final_eval.v3 infer --run-dir outputs/imports/v3_20261030_completed/ru
 token budgets, grades and the primary interval):
 
 ```bash
-python -m final_eval.v3.audit_return \
+python -m src.v3.audit_return \
   --archive outputs/imports/v3_20261030_completed/symbiote_v3_results.zip \
   --status  outputs/imports/v3_20261030_completed/v3_status.json
 ```
@@ -834,8 +834,8 @@ python -m final_eval.v3.audit_return \
   scripts in `src/dataset_creation/` in order (`pip install -r requirements.txt` and
   `python -m spacy download en_core_web_sm` first).
 - **v3 training and evaluation:** notebook `05_v3_students_kaggle.ipynb` on a Kaggle T4
-  (GPU dependencies in [kaggle-requirements.txt](final_eval/v3/kaggle-requirements.txt)).
-- **Earlier experiments:** notebooks 01-04 and the matching `final_eval/` modules.
+  (GPU dependencies in [kaggle-requirements.txt](src/v3/kaggle-requirements.txt)).
+- **Earlier experiments:** notebooks 01-04 and the matching `src/` modules.
 - New LLM evaluations need your own API access, and fresh hosted answers may differ
   slightly from the saved ones.
 

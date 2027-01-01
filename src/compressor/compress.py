@@ -1,175 +1,90 @@
-"""
-STEP 8 (revised): Budgeted compression with our scorer + baselines, all on the same problems.
-
-What changed vs. the first version
-  * FIXED TOKEN BUDGET (--ratios = fraction of tokens KEPT) instead of a score
-    threshold. The proposal compares methods at fixed compression ratios; a
-    threshold gives every prompt a different, uncontrolled ratio.
-  * Deletion units are ALL words, ranked by priority = alpha*criticality +
-    (1-alpha)*self-information rank. Words outside candidate spans get
-    criticality 0, so they are deleted first (ordered by the info signal);
-    critical spans are only deleted when the budget forces it.
-    (Old version could only delete candidate spans, so it could not hit a ratio.)
-  * The scorer is applied ONLY to held-out problems: each problem is compressed
-    by the fold model that never saw it (uses split.json from train_scorer.py).
-    The old default compressed all of raw_problems.csv, i.e. training problems too.
-  * Scorer class is imported from train_scorer.py (no duplicate definition to drift).
-  * Baselines in the same script, same budgets, same token counter:
-      llmlingua, llmlingua2, selective_context, random (sanity floor)
-  * Ablations of our method: ours_scorer (alpha=1), ours_signal (alpha=0), ours (alpha=0.5)
-  * Per output row: actual ratio, latency, critical-span retention, per-category
-    retention (needs the consensus/labels file).
-
-Run:
-    python src/compressor/compress.py                                   # everything
-    python src/compressor/compress.py --methods ours random --ratios 0.5 0.33 0.25
-    python src/compressor/compress.py --prompt "John has 5 apples..."   # quick demo
-
-Output:  data/compressed_prompts.csv  (long format: one row per problem x method x ratio)
-"""
-
+"""Versioned whole-question compression; no model/API execution during dry runs."""
+from __future__ import annotations
+import argparse
+import bisect
+import importlib.metadata
+import json
 import os
+from pathlib import Path
 import re
 import sys
-import json
 import time
-import zlib
-import bisect
-import argparse
-import logging
-
 import numpy as np
 import pandas as pd
-import spacy
-import torch
-from transformers import DistilBertTokenizerFast, AutoTokenizer, AutoModelForCausalLM
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from src.utils.artifacts import source_fingerprint, package_versions, digest, file_hash, resume_manifest, require_unique
+from src.preparation.schema import prepare_problems
+from src.scorer.data import build_span_table
+from src.compressor.budget import TokenCounter, select_to_budget, words
+from src.compressor.retention import retention
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
-import config
-from src.scorer.train_scorer import (
-    SpanScorer, span_token_mask, build_span_table, make_uid,
-    MODEL_NAME, MODEL_OUTPUT_DIR, MAX_SEQ_LEN,
-)
-
-COMPRESSED_FILE = os.path.join(config.DATA_DIR, "compressed_prompts.csv")
-OURS_ALPHA = {"ours": 0.5, "ours_scorer": 1.0, "ours_signal": 0.0}
-BASELINES = ["random", "llmlingua", "llmlingua2", "selective_context"]
+OURS_ALPHA = {"ours": 0.5, "ours_scorer": 1.0, "ours_signal": 0.0,
+              "grouped_hybrid": 0.5, "grouped_signal": 0.5}
+NEURAL = {"ours", "ours_scorer", "grouped_hybrid"}
+BASELINES = ["random", "surprisal_word", "llmlingua", "llmlingua2", "selective_context"]
+BASELINES += [m+"_budgeted" for m in ("llmlingua","llmlingua2","selective_context")]
 DEFAULT_METHODS = list(OURS_ALPHA) + BASELINES
-DEFAULT_RATIOS = [0.5, 0.33, 0.25]
+MODEL_NAME = "distilbert-base-uncased"
+MODEL_OUTPUT_DIR = "models/span_scorer_v2"
+MAX_SEQ_LEN = 512
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-logger = logging.getLogger("compressor")
+def count_tokens(text):
+    # Legacy import compatibility, with no silent fallback.
+    return TokenCounter()(text)
 
+def extract_spans(text, nlp):
+    from src.spans.extract import find_spans
+    return [{"span_text": t, "span_start": s, "span_end": e, "span_category": c}
+            for t, s, e, c, _ in find_spans(text, nlp=nlp, include_controls=False)]
 
-# ---------------------------------------------------------------------------
-# Token counting (ONE counter for every method, so ratios are comparable)
-# ---------------------------------------------------------------------------
-_ENC = None
-
-
-def count_tokens(s: str) -> int:
-    global _ENC
-    if _ENC is None:
-        try:
-            import tiktoken
-            _ENC = tiktoken.get_encoding("cl100k_base")
-        except Exception:
-            _ENC = False
-    if _ENC:
-        return len(_ENC.encode(s))
-    return len(re.findall(r"\w+|[^\w\s]", s))
-
-
-# ---------------------------------------------------------------------------
-# Candidate span extraction
-# NOTE: this MUST match the extraction used when the counterfactual labels were
-# generated (your 02_extract_spans). If that file exposes a function, import it
-# and use it here instead. The `span_extract_coverage` column in the output
-# tells you how many labeled spans this extractor reproduces exactly.
-# ---------------------------------------------------------------------------
-def extract_spans(text: str, nlp) -> list[dict]:
-    doc = nlp(text)
-    spans = []
-    for token in doc:
-        cat = None
-        if token.like_num or token.pos_ == "NUM":
-            cat = "number"
-        elif token.dep_ == "neg" or token.lower_ in {
-            "not", "no", "never", "neither", "nor", "n't", "without",
-            "nobody", "nothing", "nowhere", "none",
-        }:
-            cat = "negation"
-        elif token.pos_ == "VERB" and token.dep_ not in {"aux", "auxpass"}:
-            cat = "action_verb"
-        elif token.pos_ == "PROPN" or token.ent_type_:
-            cat = "entity"
-        elif token.lower_ in {
-            "than", "more", "less", "fewer", "if", "unless", "whether",
-            "greater", "smaller", "most", "least", "better", "worse",
-        }:
-            cat = "comparison_conditional"
-        if cat:
-            spans.append({"span_text": token.text, "span_start": token.idx,
-                          "span_end": token.idx + len(token.text), "span_category": cat})
-    for ent in doc.ents:
-        spans.append({"span_text": ent.text, "span_start": ent.start_char,
-                      "span_end": ent.end_char, "span_category": "entity"})
-    seen, unique = set(), []
-    for s in spans:
-        k = (s["span_start"], s["span_end"])
-        if k not in seen:
-            seen.add(k)
-            unique.append(s)
-    return unique
-
-
-# ---------------------------------------------------------------------------
-# Scorer loading + scoring (one encoder pass per prompt, all spans pooled)
-# ---------------------------------------------------------------------------
-def load_scorer(fold_dir: str, device: torch.device):
-    model = SpanScorer(MODEL_NAME)
-    model.load_state_dict(torch.load(os.path.join(fold_dir, "scorer.pt"), map_location=device))
+def load_scorer(fold_dir, device):
+    import torch
+    from src.scorer.train_scorer import SpanScorer
+    from transformers import DistilBertConfig
+    configuration = Path(fold_dir) / "config.json"
+    model = SpanScorer(encoder_config=DistilBertConfig.from_pretrained(fold_dir) if configuration.exists() else DistilBertConfig())
+    model.load_state_dict(torch.load(Path(fold_dir) / "scorer.pt", map_location=device, weights_only=True))
     return model.to(device).eval()
 
-
-@torch.no_grad()
 def score_spans(text, spans, model, tokenizer, device, max_len=MAX_SEQ_LEN):
-    """Adds `criticality_score` in [0,1]. Spans that fall outside max_len get 1.0 (kept)."""
-    for s in spans:
-        s["criticality_score"] = 1.0
+    import torch
+    from src.scorer.train_scorer import span_token_mask
+    for span in spans:
+        span["criticality_score"] = 1.0
     if not spans:
         return spans
-    enc = tokenizer(text, max_length=max_len, truncation=True,
-                    return_offsets_mapping=True, return_tensors="pt")
+    enc = tokenizer(text, max_length=max_len, truncation=True, return_offsets_mapping=True, return_tensors="pt")
     offsets = enc["offset_mapping"][0].numpy()
     masks = [span_token_mask(offsets, s["span_start"], s["span_end"]) for s in spans]
-    keep = [i for i, m in enumerate(masks) if m.any()]
-    if not keep:
-        return spans
-    m = torch.tensor(np.stack([masks[i] for i in keep]), dtype=torch.float32, device=device)[None]
-    logits = model(enc["input_ids"].to(device), enc["attention_mask"].to(device), m)[0]
-    for i, p in zip(keep, torch.sigmoid(logits).cpu().tolist()):
-        spans[i]["criticality_score"] = p
+    valid = [i for i, mask in enumerate(masks) if mask.any() and offsets[mask, 0].min() <= spans[i]["span_start"]
+             and offsets[mask, 1].max() >= spans[i]["span_end"]]
+    if valid:
+        mask = torch.tensor(np.stack([masks[i] for i in valid]), dtype=torch.float32, device=device)[None]
+        with torch.inference_mode():
+            logits = model(enc["input_ids"].to(device), enc["attention_mask"].to(device), mask)[0]
+        for i, probability in zip(valid, torch.sigmoid(logits).cpu().tolist()):
+            spans[i]["criticality_score"] = probability
     return spans
 
-
-# ---------------------------------------------------------------------------
-# Standard importance signal: self-information from a small causal LM
-# ---------------------------------------------------------------------------
 class InfoScorer:
     def __init__(self, name: str, device: torch.device):
+        import torch
+        from transformers import AutoTokenizer, AutoModelForCausalLM
         self.tok = AutoTokenizer.from_pretrained(name)
         self.lm = AutoModelForCausalLM.from_pretrained(name).to(device).eval()
         self.device = device
 
-    @torch.no_grad()
     def word_info(self, text: str, words: list[tuple]) -> np.ndarray:
         """Sum of token surprisals per whitespace word."""
+        import torch
+        if len(self.tok(text, add_special_tokens=False)["input_ids"]) > 1000:
+            raise ValueError("Surprisal context exceeds 1000 tokens; choose a compatible longer-context signal instead of silently truncating")
         enc = self.tok(text, return_offsets_mapping=True, add_special_tokens=False,
                        truncation=True, max_length=1000)
         bos = self.tok.bos_token_id if self.tok.bos_token_id is not None else self.tok.eos_token_id
         x = torch.tensor([[bos] + enc["input_ids"]], device=self.device)
-        logp = torch.log_softmax(self.lm(x).logits[0, :-1].float(), dim=-1)
+        with torch.inference_mode():
+            logp = torch.log_softmax(self.lm(x).logits[0, :-1].float(), dim=-1)
         surprisal = -logp.gather(1, x[0, 1:, None])[:, 0].cpu().numpy()
         starts = [w[0] for w in words]
         info = np.zeros(len(words))
@@ -189,293 +104,281 @@ def rank01(x: np.ndarray) -> np.ndarray:
     return r
 
 
-# ---------------------------------------------------------------------------
-# Budgeted deletion
-# ---------------------------------------------------------------------------
-def delete_to_budget(words: list[tuple], priority: np.ndarray, keep_ratio: float) -> str:
-    """Delete lowest-priority words until <= keep_ratio of the original tokens remain."""
-    toks = np.array([count_tokens(" " + w[2]) for w in words])
-    budget = max(1, int(np.ceil(keep_ratio * toks.sum())))
-    keep = np.ones(len(words), dtype=bool)
-    total = toks.sum()
-    for i in np.argsort(priority, kind="stable"):
-        if total <= budget:
-            break
-        keep[i] = False
-        total -= toks[i]
-    return " ".join(w[2] for w, k in zip(words, keep) if k)
 
-
-def prepare_ours(text, model, tokenizer, nlp, info, device) -> dict:
-    """Everything our method needs for one prompt (shared across ratios/ablations)."""
-    t0 = time.perf_counter()
-    spans = score_spans(text, extract_spans(text, nlp), model, tokenizer, device)
-    words = [(m.start(), m.end(), m.group()) for m in re.finditer(r"\S+", text)]
-    crit = np.zeros(len(words))
-    prio_bonus = np.zeros(len(words))
-    
-    for sp in spans:
-        for i, (ws, we, _) in enumerate(words):
-            if ws < sp["span_end"] and we > sp["span_start"]:
-                crit[i] = max(crit[i], sp["criticality_score"])
-                if sp.get("span_category") == "number":
-                    prio_bonus[i] = max(prio_bonus[i], 0.4)
+def prepare_ours(text, model, tokenizer, nlp, info, device, prior=None):
+    spans = extract_spans(text, nlp)
+    if model is not None:
+        spans = score_spans(text, spans, model, tokenizer, device)
+    else:
+        for span in spans:
+            span["criticality_score"] = float((prior or {}).get(span["span_category"], 0.0))
+    units = words(text)
+    crit = np.zeros(len(units)); bonuses = np.zeros(len(units))
+    for span in spans:
+        for i, (s, e, token) in enumerate(units):
+            if s < span["span_end"] and e > span["span_start"]:
+                crit[i] = max(crit[i], span["criticality_score"])
+                if span["span_category"] == "number":
+                    bonuses[i] = max(bonuses[i], 0.4)
     doc = nlp(text)
     for token in doc:
         if token.dep_ == "nummod":
-            hs, he = token.head.idx, token.head.idx + len(token.head.text)
-            for i, (ws, we, _) in enumerate(words):
-                if ws < he and we > hs:
-                    prio_bonus[i] = max(prio_bonus[i], 0.4)
-                    
-    target_sent = None
+            for i, (s, e, _) in enumerate(units):
+                if s < token.head.idx + len(token.head.text) and e > token.head.idx:
+                    bonuses[i] = max(bonuses[i], 0.4)
+    query_ranges = []
     for sent in reversed(list(doc.sents)):
-        text_lower = sent.text.lower()
-        if "?" in text_lower or any(wh in [t.lower_ for t in sent] for wh in ["how", "what", "where", "when", "who", "which", "why", "calculate", "find"]):
-            target_sent = sent
-            break
-    if target_sent:
-        hs, he = target_sent.start_char, target_sent.end_char
-        for i, (ws, we, _) in enumerate(words):
-            if ws < he and we > hs:
-                prio_bonus[i] = max(prio_bonus[i], 0.2)
-                
-    # Airtight number fallback: any word containing a digit (e.g., $6, 7:11)
-    for i, (ws, we, wtext) in enumerate(words):
-        if any(char.isdigit() for char in wtext):
-            prio_bonus[i] = max(prio_bonus[i], 0.4)
-                
-    info_rank = rank01(info.word_info(text, words)) if len(words) else np.zeros(0)
-    return {"spans": spans, "words": words, "crit": crit, "info_rank": info_rank,
-            "prio_bonus": prio_bonus, "prep_ms": (time.perf_counter() - t0) * 1000}
+        if "?" in sent.text or any(t.lower_ in {"how", "what", "which", "calculate", "find"} for t in sent):
+            query_ranges.append((sent.start_char, sent.end_char)); break
+    for i, (s, e, token) in enumerate(units):
+        if any(c.isdigit() for c in token):
+            bonuses[i] = max(bonuses[i], 0.4)
+        if any(s < b and e > a for a, b in query_ranges):
+            bonuses[i] = max(bonuses[i], 0.2)
+    groups = [(s["span_start"], s["span_end"]) for s in spans
+              if s["span_category"] in {"number", "comparison_conditional", "negation"}]
+    for token in doc:
+        if token.dep_ == "neg":
+            groups.append((min(token.idx, token.head.idx), max(token.idx + len(token.text), token.head.idx + len(token.head.text))))
+    options = [(m.start(), m.end()) for m in re.finditer(r"(?m)^\s*\([A-Z]\)[^\n]*", text)]
+    return {"spans": spans, "words": units, "crit": crit, "bonus": bonuses,
+            "info": rank01(info.word_info(text, units)) if units else np.zeros(0),
+            "groups": groups, "interface": query_ranges + options}
 
-
-# ---------------------------------------------------------------------------
-# Baselines (lazy imports: only needed if you request them)
-# ---------------------------------------------------------------------------
 class BaselineRunner:
-    def __init__(self, device: str, llmlingua_model: str, llmlingua2_model: str):
-        self.device = device
-        self.cfg = {"llmlingua": llmlingua_model, "llmlingua2": llmlingua2_model}
-        self._obj = {}
+    def __init__(self, device, model1, model2):
+        self.device, self.models, self.objects = device, {"llmlingua": model1, "llmlingua2": model2}, {}
 
-    def run(self, method: str, text: str, keep_ratio: float) -> str:
-        if method in ("llmlingua", "llmlingua2"):
-            if method not in self._obj:
+    def run(self, method, text, ratio, budget):
+        if method in {"llmlingua", "llmlingua2"}:
+            if method not in self.objects:
                 from llmlingua import PromptCompressor
-                self._obj[method] = PromptCompressor(
-                    model_name=self.cfg[method], use_llmlingua2=(method == "llmlingua2"),
-                    device_map=self.device)
-            kw = {"force_tokens": ["\n", "?"]} if method == "llmlingua2" else {}
-            out = self._obj[method].compress_prompt(text, rate=keep_ratio, **kw)  # rate = fraction KEPT
+                self.objects[method] = PromptCompressor(model_name=self.models[method],
+                    use_llmlingua2=method == "llmlingua2", device_map=self.device)
+            settings = {}
+            if method == "llmlingua":
+                # A whole-question native window avoids both negative window
+                # offsets on short inputs and legacy KV-cache reuse on TF5.
+                # This policy is limited to questions fitting Phi-2's context.
+                compressor = self.objects[method]
+                length = compressor.get_token_length(text, add_special_tokens=False)
+                if length > compressor.max_position_embeddings:
+                    raise ValueError("LLMLingua whole-question window exceeds the model context; no silent truncation")
+                settings = {"iterative_size": max(1, length)}
+            out = self.objects[method].compress_prompt(text, rate=ratio, target_token=budget, **settings)
             return out["compressed_prompt"]
         if method == "selective_context":
-            # Selective context ranks tokens by self-information (surprisal) and deletes the lowest.
-            # Our InfoScorer does exactly this using GPT-2. We just rank and delete.
-            # We initialize it lazily like the others if we have to, but since `info` is already instantiated in main(),
-            # we will just use the global `info` instance passed to it, or reconstruct it here.
-            if method not in self._obj:
-                from src.compressor.compress import InfoScorer, delete_to_budget
-                import re
-                self._obj[method] = (InfoScorer("gpt2", self.device), delete_to_budget, re)
-            
-            info_scorer, del_budget, regex = self._obj[method]
-            words = [(m.start(), m.end(), m.group()) for m in regex.finditer(r"\S+", text)]
-            if not words:
-                return text
-            # Surprisal (higher = more information = higher priority to keep)
-            prio = info_scorer.word_info(text, words)
-            return del_budget(words, prio, keep_ratio)
-            
+            if method not in self.objects:
+                from selective_context import SelectiveContext
+                self.objects[method] = SelectiveContext(model_type="gpt2", lang="en")
+            output, _ = self.objects[method](text, reduce_ratio=1 - ratio)
+            return output
         raise ValueError(method)
 
+    def run_budgeted(self, method, text, ratio, budget, counter):
+        """Predeclared black-box budget calibration; never cuts returned text.
 
-# ---------------------------------------------------------------------------
-# Retention statistics against the counterfactual labels
-# ---------------------------------------------------------------------------
-def retention(compressed: str, spans: pd.DataFrame) -> dict:
-    """
-    Which labeled spans survive in the compressed text? String-containment check
-    (word-boundary, case-insensitive) so it works identically for every method,
-    including black-box baselines. Caveat: a span like "5" also counts as kept if
-    another "5" survives elsewhere in the prompt.
-    """
-    comp = compressed.lower()
-    cat = {}
-    crit_total = crit_kept = 0
-    for r in spans.itertuples():
-        t = str(r.span_text).strip().lower()
-        if not t:
-            continue
-        kept = re.search(r"(?<!\w)" + re.escape(t) + r"(?!\w)", comp) is not None
-        c = cat.setdefault(r.span_category, [0, 0])
-        c[0] += int(kept)
-        c[1] += 1
-        if int(r.label) == 1:
-            crit_total += 1
-            crit_kept += int(kept)
-    return {"crit_total": crit_total, "crit_kept": crit_kept,
-            "all_critical_kept": int(crit_kept == crit_total) if crit_total else np.nan,
-            "cat_retention_json": json.dumps(cat)}
+        Keep the native attempt and try progressively lower public keep/target
+        controls, then three bracket refinements. No gold, labels or outcomes
+        enter this controller. All attempted outputs/controls are recorded.
+        """
+        base=method.removesuffix("_budgeted")
+        native=self.run(base,text,ratio,budget)
+        attempts=[{"factor":1.,"text":native,"tokens":counter(native)}]
+        valid=[a for a in attempts if a["text"].strip() and a["tokens"]<=budget]
+        low=None; high=1.
+        def attempt(factor):
+            try:
+                output=self.run(base,text,max(.0001,ratio*factor),max(1,int(budget*factor)))
+                row={"factor":factor,"text":output,"tokens":counter(output)}
+            except Exception as exc:
+                row={"factor":factor,"text":"","tokens":None,"error":type(exc).__name__}
+            attempts.append(row)
+            if row["text"].strip() and row["tokens"]<=budget:
+                valid.append(row)
+                return True
+            return False
+        if not valid and budget>0:
+            for factor in (.9,.75,.5,.25,.05):
+                if attempt(factor):
+                    low=factor; break
+                high=factor
+            if low is not None:
+                for _ in range(3):
+                    midpoint=(low+high)/2
+                    if attempt(midpoint):
+                        low=midpoint
+                    else:
+                        high=midpoint
+        chosen=max(valid,key=lambda a:a["tokens"]) if valid else attempts[0]
+        details={"baseline_base_method":base,"native_compressed_prompt":native,"native_comp_tokens":counter(native),
+                 "budget_controller":"official-controls-bracket-v1",
+                 "budget_search_json":json.dumps(attempts)}
+        return chosen["text"],"ok" if valid else "baseline_budget_infeasible",details
 
-
-# ---------------------------------------------------------------------------
-# Main
-# ---------------------------------------------------------------------------
 def main():
-    ap = argparse.ArgumentParser(description="Budgeted prompt compression: ours + baselines")
-    ap.add_argument("--model-dir", default=MODEL_OUTPUT_DIR, help="dir with fold*/scorer.pt and split.json")
-    ap.add_argument("--input-csv", default=config.RAW_PROBLEMS_FILE)
-    ap.add_argument("--labels-file", default=config.CONSENSUS_FILE,
-                    help="consensus CSV, used only for retention stats (pass '' to skip)")
-    ap.add_argument("--output-csv", default=COMPRESSED_FILE)
-    ap.add_argument("--methods", nargs="+", default=DEFAULT_METHODS, choices=DEFAULT_METHODS)
-    ap.add_argument("--ratios", nargs="+", type=float, default=DEFAULT_RATIOS,
-                    help="fraction of tokens KEPT (0.5 = 2x compression)")
-    ap.add_argument("--alpha", type=float, default=None, help="override the scorer weight of `ours`")
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--input-csv", required=True)
+    ap.add_argument("--output-csv", required=True)
+    ap.add_argument("--model-dir", default=MODEL_OUTPUT_DIR)
+    ap.add_argument("--labels-file", default=None)
+    ap.add_argument("--methods", nargs="+", choices=DEFAULT_METHODS, default=["ours", "grouped_hybrid", "grouped_signal", "random"])
+    ap.add_argument("--ratios", nargs="+", type=float, default=[0.75, 0.5])
+    ap.add_argument("--tokenizer", default="cl100k_base")
+    ap.add_argument("--alpha", type=float, default=0.5)
+    ap.add_argument("--no-bonuses", action="store_true")
+    ap.add_argument("--protect-interface", action="store_true", help="Named own-method diagnostic; not shared with external baselines")
     ap.add_argument("--info-model", default="distilgpt2")
     ap.add_argument("--llmlingua-model", default="microsoft/phi-2")
-    ap.add_argument("--llmlingua2-model",
-                    default="microsoft/llmlingua-2-xlm-roberta-large-meta-llama-3-8b-instruct-mbert")
-    ap.add_argument("--limit", type=int, default=None)
-    ap.add_argument("--prompt", type=str, default=None, help="demo: compress one prompt with the fold-0 scorer")
+    ap.add_argument("--llmlingua2-model", default="microsoft/llmlingua-2-xlm-roberta-large-meetingbank")
+    ap.add_argument("--allow-legacy-checkpoint", action="store_true", help="Historical analysis only; does not certify old splits")
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--limit", type=int)
     ap.add_argument("--no-cuda", action="store_true")
+    ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
-
-    device = torch.device("cpu" if args.no_cuda or not torch.cuda.is_available() else "cuda")
-    alpha = dict(OURS_ALPHA)
-    if args.alpha is not None:
-        alpha["ours"] = args.alpha
-    nlp = spacy.load("en_core_web_sm")
-    tokenizer = DistilBertTokenizerFast.from_pretrained(MODEL_NAME)
-    info = InfoScorer(args.info_model, device)
-
-    # ---- single-prompt demo ----
-    if args.prompt:
-        model = load_scorer(os.path.join(args.model_dir, "fold0"), device)
-        prep = prepare_ours(args.prompt, model, tokenizer, nlp, info, device)
-        rng = np.random.default_rng(0)
-        for r in args.ratios:
-            prio = alpha["ours"] * prep["crit"] + (1 - alpha["ours"]) * prep["info_rank"] + 1e-6 * rng.random(len(prep["words"]))
-            out = delete_to_budget(prep["words"], prio, r)
-            print(f"\n[keep={r}] {count_tokens(args.prompt)} -> {count_tokens(out)} tokens\n{out}")
-        return
-
-    # ---- held-out problems only ----
-    split_path = os.path.join(args.model_dir, "split.json")
-    if not os.path.exists(split_path):
-        logger.error("%s not found. Run train_scorer.py first.", split_path)
-        sys.exit(1)
-    fold_of = json.load(open(split_path))["folds"]
-
-    probs = pd.read_csv(args.input_csv).fillna("")
-    if "source_dataset" not in probs.columns:
-        probs["source_dataset"] = ""
-    probs["uid"] = [make_uid(s, e) for s, e in zip(probs["source_dataset"], probs["example_id"])]
-    probs = probs[probs["uid"].isin(fold_of)].copy()
-    probs["fold"] = probs["uid"].map(fold_of)
+    if not 0 <= args.alpha <= 1 or any(not 0 < r <= 1 for r in args.ratios):
+        ap.error("alpha in [0,1] and retention ratios in (0,1] required")
+    if len(set(args.methods)) != len(args.methods) or len(set(args.ratios)) != len(args.ratios):
+        ap.error("Duplicate methods/ratios")
+    problems = prepare_problems(pd.read_csv(args.input_csv, keep_default_na=False, dtype={"ground_truth_answer": str}))
     if args.limit:
-        probs = probs.head(args.limit)
-    logger.info("Compressing %d held-out problems | methods=%s | keep-ratios=%s",
-                len(probs), args.methods, args.ratios)
-
-    label_spans = {}
-    if args.labels_file and os.path.exists(args.labels_file):
-        tbl = build_span_table(pd.read_csv(args.labels_file).fillna(""))
-        label_spans = {u: g for u, g in tbl.groupby("uid")}
-
-    done = set()
-    if os.path.exists(args.output_csv):
-        prev = pd.read_csv(args.output_csv)
-        done = set(zip(prev["uid"], prev["method"], prev["target_ratio"].round(4)))
-    baselines = BaselineRunner(str(device), args.llmlingua_model, args.llmlingua2_model)
-    failed = set()
-
-    n_done = 0
-    for fold in sorted(probs["fold"].unique()):
-        model = None
-        if any(m in OURS_ALPHA for m in args.methods):
-            model = load_scorer(os.path.join(args.model_dir, f"fold{fold}"), device)
-        for row in probs[probs["fold"] == fold].itertuples():
-            text, uid = str(row.original_prompt), row.uid
-            rng = np.random.default_rng(zlib.crc32(uid.encode()))
-            prep, out_rows = None, []
-            orig_tokens = count_tokens(text)
-            for method in args.methods:
-                if method in failed:
+        problems = problems.head(args.limit).copy()
+    need_folds = bool(set(args.methods) & (NEURAL | {"grouped_signal"}))
+    split = None
+    if need_folds:
+        split = json.loads((Path(args.model_dir) / "split.json").read_text(encoding="utf-8"))
+        if split.get("protocol") != "symbiote-v2" and not args.allow_legacy_checkpoint:
+            raise ValueError("Legacy split cannot certify family-safe evaluation. Retrain or explicitly allow historical analysis.")
+        missing = set(problems.uid) - set(split["folds"])
+        if missing:
+            raise ValueError(f"{len(missing)} questions lack held-out fold assignments; select the scorer cohort explicitly")
+        if split.get("base_groups"):
+            if any(split["base_groups"].get(r.uid) != r.base_group_id for r in problems.itertuples()):
+                raise ValueError("Input base groups disagree with training groups")
+    if split:
+        problems = problems.assign(scorer_fold=problems.uid.map(split["folds"])).sort_values(["scorer_fold", "uid"])
+    print(json.dumps({"questions": len(problems), "base_groups": problems.base_group_id.nunique(),
+                      "tasks": len(problems) * len(args.methods) * len(args.ratios),
+                      "methods": args.methods, "ratios": args.ratios, "dry_run": args.dry_run}, indent=2))
+    if args.dry_run:
+        return
+    counter = TokenCounter(args.tokenizer)
+    if args.tokenizer == "regex-test-only":
+        raise ValueError("regex-test-only is only for unit tests, not scientific compression runs")
+    import torch
+    device = torch.device("cpu" if args.no_cuda or not torch.cuda.is_available() else "cuda")
+    labels = {}
+    if args.labels_file:
+        table = build_span_table(pd.read_csv(args.labels_file, keep_default_na=False))
+        labels = {u: g for u, g in table.groupby("uid")}
+    spec = {"stage": "compression", "input": file_hash(args.input_csv),
+            "source": source_fingerprint(), "packages": package_versions(), "arguments": {k: v for k, v in vars(args).items() if k != "dry_run"},
+            "labels": file_hash(args.labels_file) if args.labels_file else None,
+            "split": file_hash(Path(args.model_dir) / "split.json") if need_folds else None,
+            "checkpoints": {str(p.relative_to(args.model_dir)): file_hash(p) for p in Path(args.model_dir).glob("fold*/*") if p.is_file()} if need_folds else {}}
+    run_hash = resume_manifest(args.output_csv, spec)
+    previous = pd.read_csv(args.output_csv, keep_default_na=False) if Path(args.output_csv).exists() else pd.DataFrame()
+    key = ["uid", "method", "target_ratio"]
+    if not previous.empty:
+        require_unique(previous, key, "compression output")
+    done = set(previous[key].itertuples(index=False, name=None)) if not previous.empty else set()
+    nlp = info = tokenizer = None
+    if set(args.methods) & (set(OURS_ALPHA) | {"surprisal_word"}):
+        info = InfoScorer(args.info_model, device)
+    if set(args.methods) & set(OURS_ALPHA):
+        import spacy
+        nlp = spacy.load("en_core_web_sm")
+    if set(args.methods) & NEURAL:
+        from transformers import DistilBertTokenizerFast
+        location = Path(args.model_dir) / "tokenizer"
+        tokenizer = DistilBertTokenizerFast.from_pretrained(str(location) if location.exists() else MODEL_NAME)
+    baseline = BaselineRunner(str(device), args.llmlingua_model, args.llmlingua2_model)
+    current_fold, model, prior = None, None, None
+    for row in problems.itertuples():
+        fold = split["folds"][row.uid] if split else None
+        if fold != current_fold or (need_folds and current_fold is None):
+            if model is not None:
+                del model
+                if device.type == "cuda":
+                    torch.cuda.empty_cache()
+            model = load_scorer(Path(args.model_dir) / f"fold{fold}", device) if set(args.methods) & NEURAL else None
+            prior_path = Path(args.model_dir) / f"fold{fold}" / "category_prior.json"
+            prior = json.loads(prior_path.read_text()) if "grouped_signal" in args.methods else None
+            current_fold = fold
+        text = row.original_prompt
+        preparations = {}
+        for method in args.methods:
+            for ratio in args.ratios:
+                if (row.uid, method, ratio) in done:
                     continue
-                for ratio in args.ratios:
-                    if (uid, method, round(ratio, 4)) in done:
-                        continue
-                    try:
-                        t0 = time.perf_counter()
-                        if method in OURS_ALPHA:
-                            if prep is None:
-                                prep = prepare_ours(text, model, tokenizer, nlp, info, device)
-                            a = alpha[method]
-                            prio = a * prep["crit"] + (1 - a) * prep["info_rank"] + 1e-6 * rng.random(len(prep["words"]))
-                            prio += prep["prio_bonus"]
-                            comp = delete_to_budget(prep["words"], prio, ratio)
-                            latency = prep["prep_ms"] + (time.perf_counter() - t0) * 1000
-                        elif method == "random":
-                            words = [(m.start(), m.end(), m.group()) for m in re.finditer(r"\S+", text)]
-                            comp = delete_to_budget(words, rng.random(len(words)), ratio)
-                            latency = (time.perf_counter() - t0) * 1000
+                started = time.perf_counter()
+                record = {"uid": row.uid, "example_id": row.example_id, "source_dataset": row.source_dataset,
+                          "base_group_id": row.base_group_id, "fold": fold, "method": method, "target_ratio": ratio,
+                          "original_prompt": text, "ground_truth_answer": row.ground_truth_answer,
+                          "run_hash": run_hash, "tokenizer": counter.name, "orig_tokens": counter(text),
+                          "budget_tokens": int(ratio * counter(text)), "crit_total": None, "crit_kept": None,
+                          "crit_kept_lower": None, "crit_kept_upper": None, "all_critical_kept": None,
+                          "cat_retention_json": "{}", "alignment_status": "not_annotated",
+                          "baseline_base_method":"","native_compressed_prompt":"","native_comp_tokens":None,
+                          "budget_controller":"none","budget_search_json":"[]"}
+                try:
+                    selection = None
+                    baseline_status="ok"
+                    rng = np.random.default_rng(int(digest([row.uid, method, ratio, args.seed])[:16], 16))
+                    if method in OURS_ALPHA:
+                        kind = "prior" if method == "grouped_signal" else "neural" if method in NEURAL else "signal"
+                        prep_start = time.perf_counter()
+                        if kind not in preparations:
+                            preparations[kind] = prepare_ours(text, model if kind == "neural" else None,
+                                                tokenizer, nlp, info, device, prior if kind == "prior" else None)
+                            preparations[kind]["prep_ms"] = (time.perf_counter() - prep_start) * 1000
+                            preparations[kind]["built_now"] = True
+                        prep = preparations[kind]
+                        a = args.alpha if method in {"ours", "grouped_hybrid", "grouped_signal"} else OURS_ALPHA[method]
+                        priority = a * prep["crit"] + (1-a) * prep["info"]
+                        if not args.no_bonuses:
+                            priority = priority + prep["bonus"]
+                        selection = select_to_budget(text, priority, ratio, counter,
+                            prep["groups"] if method.startswith("grouped_") else (),
+                            prep["interface"] if args.protect_interface else ())
+                        compressed = selection.text
+                        elapsed = (time.perf_counter() - started) * 1000
+                        # Every variant's standalone cost includes its preparation exactly once.
+                        if not prep.pop("built_now", False):
+                            elapsed += prep["prep_ms"]
+                    elif method in {"random", "surprisal_word"}:
+                        units = words(text)
+                        priority = rng.random(len(units)) if method == "random" else info.word_info(text, units)
+                        selection = select_to_budget(text, priority, ratio, counter)
+                        compressed = selection.text
+                        elapsed = (time.perf_counter() - started) * 1000
+                    else:
+                        if method.endswith("_budgeted"):
+                            compressed,baseline_status,details=baseline.run_budgeted(method,text,ratio,record["budget_tokens"],counter)
+                            record.update(details)
                         else:
-                            comp = baselines.run(method, text, ratio)
-                            latency = (time.perf_counter() - t0) * 1000
-                    except Exception as ex:  # missing package / OOM / API change
-                        logger.error("Method %s failed (%s: %s). Skipping it for the rest of the run.",
-                                     method, type(ex).__name__, ex)
-                        failed.add(method)
-                        break
-
-                    comp_tokens = count_tokens(comp)
-                    rec = {
-                        "uid": uid, "example_id": row.example_id, "source_dataset": row.source_dataset,
-                        "fold": fold, "method": method, "target_ratio": round(ratio, 4),
-                        "original_prompt": text, "compressed_prompt": comp,
-                        "ground_truth_answer": getattr(row, "ground_truth_answer", ""),
-                        "orig_tokens": orig_tokens, "comp_tokens": comp_tokens,
-                        "actual_ratio": round(comp_tokens / max(orig_tokens, 1), 4),
-                        "latency_ms": round(latency, 2),
-                        # defaults keep the CSV columns identical across appended chunks
-                        "crit_total": np.nan, "crit_kept": np.nan, "all_critical_kept": np.nan,
-                        "cat_retention_json": "{}", "span_extract_coverage": np.nan,
-                    }
-                    ls = label_spans.get(uid)
-                    if ls is not None:
-                        rec.update(retention(comp, ls))
-                    out_rows.append(rec)
-
-            if prep is not None and uid in label_spans:  # extractor vs labeled spans
-                lab = set(zip(label_spans[uid]["span_start"], label_spans[uid]["span_end"]))
-                ext = {(s["span_start"], s["span_end"]) for s in prep["spans"]}
-                cov = len(lab & ext) / max(len(lab), 1)
-                for r in out_rows:
-                    r["span_extract_coverage"] = round(cov, 3)
-
-            if out_rows:
-                pd.DataFrame(out_rows).to_csv(args.output_csv, mode="a",
-                                              header=not os.path.exists(args.output_csv), index=False)
-            n_done += 1
-            if n_done % 25 == 0:
-                logger.info("  %d / %d problems", n_done, len(probs))
-        del model
-        if device.type == "cuda":
-            torch.cuda.empty_cache()
-
-    out = pd.read_csv(args.output_csv)
-    logger.info("Saved %d rows -> %s", len(out), args.output_csv)
-    print("\nActual kept-ratio (target vs achieved) and latency:")
-    print(out.groupby(["method", "target_ratio"]).agg(
-        actual_ratio=("actual_ratio", "mean"), latency_ms=("latency_ms", "mean"),
-        n=("uid", "count")).round(3).to_string())
-    if "span_extract_coverage" in out.columns:
-        logger.info("Mean span-extractor coverage of labeled spans: %.1f%% "
-                    "(low => compress.extract_spans differs from your labeling extractor)",
-                    100 * out["span_extract_coverage"].mean())
-
+                            compressed = baseline.run(method, text, ratio, record["budget_tokens"])
+                        elapsed = (time.perf_counter() - started) * 1000
+                    status = selection.status if selection else baseline_status
+                    tokens = counter(compressed)
+                    record.update(compressed_prompt=compressed, comp_tokens=tokens,
+                        actual_ratio=tokens / max(record["orig_tokens"], 1), latency_ms=elapsed,
+                        status=status, budget_compliant=tokens <= record["budget_tokens"],
+                        kept_ranges_json=json.dumps(selection.kept_ranges) if selection else "")
+                    if row.uid in labels and status == "ok":
+                        record.update(retention(text, compressed, labels[row.uid], selection.kept_ranges if selection else None))
+                except Exception as exc:
+                    record.update(status="method_failed", error=f"{type(exc).__name__}: {exc}", compressed_prompt="",
+                                  comp_tokens=None, actual_ratio=None, latency_ms=None, budget_compliant=False, kept_ranges_json="")
+                # Fixed columns across successes/failures, with immediate per-task checkpointing.
+                record.setdefault("error", "")
+                ordered = sorted(record)
+                pd.DataFrame([record], columns=ordered).to_csv(args.output_csv, mode="a", index=False,
+                                                            header=not Path(args.output_csv).exists())
+                done.add((row.uid, method, ratio))
+    print(f"Saved compression records to {args.output_csv}; failures remain explicit. Use a new run for changed configurations.")
 
 if __name__ == "__main__":
-    main()
+    from src.utils.profiling import profile_cli
+    profile_cli(main, "--output-csv")

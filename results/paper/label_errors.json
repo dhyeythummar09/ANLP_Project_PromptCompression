@@ -1,0 +1,34 @@
+{
+  "saved_errors": 52,
+  "eligible_errors": 46,
+  "counted_critical": 46,
+  "by_reader": {
+    "glm-5.3-flash": 26,
+    "qwen3.7-max": 20
+  },
+  "reliable_spans": {
+    "before": 13966,
+    "after": 13955
+  },
+  "majority_labels_changed": 5,
+  "mean_criticality": {
+    "before": {
+      "action_verb": 6.28,
+      "comparison_conditional": 7.7,
+      "distractor_context": 22.13,
+      "entity": 20.36,
+      "negation": 26.86,
+      "number": 46.72,
+      "random_control": 17.35
+    },
+    "after": {
+      "action_verb": 6.2,
+      "comparison_conditional": 7.62,
+      "distractor_context": 22.13,
+      "entity": 20.24,
+      "negation": 26.86,
+      "number": 46.68,
+      "random_control": 17.22
+    }
+  }
+}
