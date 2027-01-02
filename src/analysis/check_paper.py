@@ -39,6 +39,12 @@ def expected():
     control = {"Qwen": load("joint_deletion/matched_control"), "DeepSeek": load("readers/deepseek_matched_control"),
                "Gemma": load("readers/gemma_matched_control")}
     parts = load("readers/breakdown")
+    # No repeated single deletion failed, so the one-sided 95% bound on the risk is 1 - .05^(1/n).
+    repeats = [sum(d["all_safe"]["sets"] for d in joint.values()), joint["DeepSeek"]["all_safe"]["sets"]]
+    risk = [1 - .05 ** (1 / n) for n in repeats]
+    yield f"Zero failures in {repeats[0]} repeats, pooled over readers, allow a failure rate of at most {pct(risk[0])}\\%"
+    yield f"would break at most {pct(1 - (1 - risk[0]) ** 11.8)}\\% of answers"
+    yield f"a single reader alone would allow up to about {round(100 * (1 - (1 - risk[1]) ** 11.8))}\\%"
     for name, d in joint.items():
         a, c = d["all_safe"], control[name]
         cells = [str(a["sets"]), pct(d["single_failure_rate"]), pct(d["noise_floor"]), *(pct(d["by_k"][k]["failure_rate"]) for k in "248")]
@@ -93,6 +99,9 @@ def expected():
     yield f"{pct(k['unchecked_minus_checked']['rate'])} points {ci(k['unchecked_minus_checked']['ci95'])}"
     yield f"On the {o['prompts']} prompts with undamaged options it is {pct(o['unchecked_minus_checked']['rate'])} {ci(o['unchecked_minus_checked']['ci95'])}"
     grades, final = load("grading_check"), load("final_test")
+    a, b = final["accuracy"]["v4@0.6"], final["accuracy"]["fixed@0.6"]
+    assert pct(a["kept"]) == pct(b["kept"])
+    yield f"where both keep {pct(a['kept'])}\\% and score {pct(a['accuracy'])}\\% and {pct(b['accuracy'])}\\%"
     kept = {m: v["kept"] for m, v in final["accuracy"].items()}
     for key, label in (("fixed@0.4", ".40"), ("fixed@0.5", ".50"), ("fixed@0.6", ".60"), ("fixed@0.75", ".75"), ("v4@0.5", ".50"),
                        ("v4@0.6", ".60"), ("llmlingua2@0.5", ".50"), ("llmlingua2@0.6", ".60"), ("llmlingua2@0.75", ".75")):
