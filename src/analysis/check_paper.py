@@ -58,6 +58,20 @@ def expected():
         yield f"{pct(kinder['failure_rate'])}\\% {ci(kinder['failure_ci95'])}"
     exact = load("readers/gemma_long_prompts")["exact_match_check"]["all_safe"]
     yield f"{pct(exact['failure_rate'])}\\% {ci(exact['failure_ci95'])} on the {exact['sets']} questions"
+    d = load("readers/deepseek_padded")
+    a, c, gap, moved = (d["strict"][k] for k in ("all_safe", "matched_random", "random_minus_all_safe", "padded_minus_short"))
+    yield f"Padded (1\\%) & DeepSeek & {a['questions']} & {pct(d['single_failure_rate'])} & {pct(d['repeat_call_failure_rate'])} & -- & -- & -- & " \
+          rf"\textbf{{{pct(a['rate'])}}} {ci(a['ci95'])} & {pct(c['rate'])} {ci(c['ci95'])} & {pct(gap['rate'])} {ci(gap['ci95'])}"
+    yield f"still break {pct(a['rate'])}\\% of the time"
+    yield f"breaks {pct(a['rate'])}\\% {ci(a['ci95'])} of answers, against {pct(moved['second'])}\\% without padding (a change of {pct(moved['rate'])} points {ci(moved['ci95'])})"
+    loose, same = d["lenient"]["padded_minus_short"], d["strict"]["same_words_padded_minus_short"]
+    yield f"gives {pct(loose['first'])}\\% with padding and {pct(loose['second'])}\\% without (a change of {pct(loose['rate'])} points {ci(loose['ci95'])})"
+    yield f"gives {pct(same['first'])}\\% against {pct(same['second'])}\\% ({pct(same['rate'])} points {ci(same['ci95'])})"
+    short = load("readers/deepseek_joint")["all_safe"]
+    yield f"Of the {d['all_safe_failed']} failures with padding, {d['all_safe_failed_twice']} failed again on a second call, against " \
+          f"{round(short['reproducible_failure_rate'] * short['sets'])} of {short['failures']} without"
+    n, o = (d["by_format"][k]["padded_minus_short"] for k in ("numeric", "choice"))
+    yield f"{signed(n['rate'])} points {ci(n['ci95'])} on numeric and {signed(o['rate'])} {ci(o['ci95'])} on choice"
     kind = [load(f"readers/{n}_answer_check") for n in ("qwen", "deepseek", "gemma")]
     for rule in ("kind", "kind_cut_off_dropped"):
         a, b, c = (pct(k[rule]["all_safe"]) for k in kind)
